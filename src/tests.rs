@@ -1754,3 +1754,13 @@ fn what_is_not_a_font_is_refused_and_never_stops_the_program() {
         }
     }
 }
+
+#[test]
+fn a_field_is_as_wide_as_it_is_told() {
+    for style in Style::ALL {
+        frame(&with(Theme::default().style(style)), vec![], |ui| {
+            let r = TextInput::new(&mut String::new()).width(170.0).show(ui);
+            assert_eq!(r.rect.width(), 170.0);
+        });
+    }
+}

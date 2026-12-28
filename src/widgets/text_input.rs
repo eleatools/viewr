@@ -62,7 +62,7 @@ impl<'a> TextInput<'a> {
             let slot = ui.painter().add(Shape::Noop);
             let line = ui.fonts_mut(|f| f.row_height(&t.text_font()));
             let pad = margin(t.padding().x, (t.control_height() - line) / 2.0);
-            let inner = width.map_or(f32::INFINITY, |w| (w - pad.sum().x).max(0.0));
+            let inner = width.map_or(f32::INFINITY, |w| w.max(pad.sum().x));
             let edit =
                 TextEdit::singleline(value).hint_text(hint).password(password).frame(Frame::NONE.inner_margin(pad)).desired_width(inner);
             let r = ui.add(edit);
