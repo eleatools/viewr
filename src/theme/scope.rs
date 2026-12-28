@@ -91,24 +91,47 @@ pub(crate) struct Overrides {
 }
 
 impl Overrides {
-    /// Draws a component with its theme. Only one that differs from what surrounds it gets a section of its own.
-    pub fn enter<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
+    /// The theme with these changes, or nothing when there are none.
+    fn change(self, t: &Theme) -> Option<Theme> {
         let Self { style, palette, accent, .. } = self;
         if style.is_none() && palette.is_none() && accent.is_none() {
-            let t = theme(ui);
-            return draw(ui, &t);
+            return None;
         }
-        let change = |mut t: Theme| {
-            t.style = style.unwrap_or(t.style);
-            t.palette = palette.unwrap_or(t.palette);
-            match accent {
-                Some(accent) => t.accent(accent),
-                None => t,
-            }
-        };
-        theme_scope(ui, change, |ui| {
-            let t = theme(ui);
-            draw(ui, &t)
+        let mut t = t.clone();
+        t.style = style.unwrap_or(t.style);
+        t.palette = palette.unwrap_or(t.palette);
+        Some(match accent {
+            Some(accent) => t.accent(accent),
+            None => t,
         })
+    }
+
+    /// Draws a component that holds others. When its theme differs it becomes a section, so that they find that theme.
+    pub fn section<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
+        let around = theme(ui);
+        match self.change(&around) {
+            None => draw(ui, &around),
+            Some(t) => theme_scope(
+                ui,
+                |_| t,
+                |ui| {
+                    let t = theme(ui);
+                    draw(ui, &t)
+                },
+            ),
+        }
+    }
+
+    /// Draws a component that stands alone, right where it is: a section would not move to the next line of a wrapped row.
+    pub fn alone<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
+        let around = theme(ui);
+        let Some(t) = self.change(&around) else { return draw(ui, &around) };
+        let (before, spacing) = (ui.style().clone(), ui.spacing().item_spacing);
+        t.apply(ui.style_mut());
+        // The distance to its neighbours is that of the place it stands in.
+        ui.spacing_mut().item_spacing = spacing;
+        let out = draw(ui, &Arc::new(t));
+        ui.set_style(before);
+        out
     }
 }

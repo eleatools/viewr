@@ -63,7 +63,7 @@ pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
 }
 
 /// Near-black or white, whichever is easier to read on `c`.
-fn readable_on(c: Color32) -> Color32 {
+pub(crate) fn readable_on(c: Color32) -> Color32 {
     let dark = hex(0x0c0e10);
     if contrast(dark, c) >= contrast(Color32::WHITE, c) { dark } else { Color32::WHITE }
 }

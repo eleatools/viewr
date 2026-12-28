@@ -17,8 +17,9 @@
 //!
 //! # Themes
 //!
-//! A [`Theme`] is a [`Style`] (shapes, spacing, how each component is drawn), a [`Palette`] (colours) and [`Fonts`]. Each can
-//! be replaced without touching the others, so every style works with every palette.
+//! A [`Theme`] is a [`Style`] (shapes, spacing, how each component is drawn), a [`Palette`] (colours), a [`Density`]
+//! (how much room things take) and [`Fonts`]. Each can be replaced without touching the others, so every style works with every
+//! palette.
 //!
 //! A component uses the nearest theme:
 //!
@@ -38,9 +39,9 @@ mod theme;
 mod widgets;
 
 pub use egui;
-pub use theme::{Bar, Field, Fill, Fonts, Palette, Style, TabBar, Theme, install, theme, theme_scope};
+pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Style, TabBar, Theme, install, theme, theme_scope};
 pub use widgets::{
-    Button, ButtonKind, Card, Checkbox, Dropdown, Menu, MenuItem, Progress, Radio, Slider, Switch, Tabs, TextInput, tooltip,
+    Button, ButtonKind, Card, Checkbox, Dropdown, Menu, MenuBar, MenuItem, Progress, Radio, Slider, Switch, Tabs, TextInput, tooltip,
 };
 
 #[cfg(test)]

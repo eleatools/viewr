@@ -15,9 +15,9 @@ Card::new("Project").show(ui, |ui| {
 
 ## Themes
 
-A theme is a style, a palette and fonts. Every style works with every palette.
+A theme is a style, a palette, a density and fonts. Every style works with every palette, comfortable or compact.
 
-- **Styles:** Soft, Plain and Technical, or your own made from one of them.
+- **Styles:** Soft, Plain, Technical, Outline and Raised, or your own made from one of them.
 - **Palettes:** Mono, Teal, Field and Brick, each dark and light, or your own from three colours.
 - **Fonts:** IBM Plex, Inter with JetBrains Mono, egui's, or your own.
 
@@ -32,7 +32,7 @@ Whatever a section or component does not name keeps following the app, so your u
 
 ## Components
 
-`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Menu` `Card` `Progress`, and a tooltip on any of them
+`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Menu` `MenuBar` `Card` `Progress`, and a tooltip on any of them
 
 egui's own widgets take the theme's colours, corners, spacing and fonts.
 

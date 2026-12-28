@@ -49,7 +49,7 @@ fn everything(ui: &mut Ui) {
         Switch::new(&mut on, "Switch").show(ui);
         Radio::new(&mut choice, 2, "Radio").show(ui);
         Tabs::new(&mut choice, &[1, 2, 3], |n| n.to_string()).show(ui);
-        Menu::new("Menu").show(ui, |ui| MenuItem::new("Item").show(ui));
+        MenuBar::new().show(ui, |ui| Menu::new("Menu").show(ui, |ui| MenuItem::new("Item").show(ui)));
         Slider::new(&mut n, 0..=10).show(ui);
         Progress::new(0.5).show(ui);
     });
@@ -133,8 +133,9 @@ fn one_component_differs_without_touching_its_neighbours() {
 #[test]
 fn every_component_draws_in_every_theme_and_with_every_bundled_font() {
     for style in Style::ALL {
-        for palette in Palette::ALL {
-            let ctx = with(Theme::new(style.clone(), palette).text_size(20.0));
+        for (i, palette) in Palette::ALL.into_iter().enumerate() {
+            let density = if i % 2 == 0 { Density::Compact } else { Density::Comfortable };
+            let ctx = with(Theme::new(style.clone(), palette).density(density).text_size(20.0));
             assert!(frame(&ctx, vec![], everything).len() > 20, "{}", style.name);
         }
     }
@@ -374,4 +375,135 @@ fn tabs_and_menus_leave_room_beside_them_in_every_style() {
             assert!(row.response.rect.width() < 400.0);
         });
     }
+}
+
+#[test]
+fn compact_takes_less_room_in_every_style_and_only_where_it_is_set() {
+    for style in Style::ALL {
+        let ctx = with(Theme::new(style, Palette::MONO_DARK));
+        frame(&ctx, vec![], |ui| {
+            let size = |ui: &mut Ui| Button::new("A button").show(ui).rect.size();
+            let comfortable = size(ui);
+            let compact = theme_scope(
+                ui,
+                |t| t.density(Density::Compact),
+                |ui| {
+                    assert_eq!(ui.spacing().item_spacing.y, theme(ui).gap(), "egui's own spacing follows");
+                    size(ui)
+                },
+            );
+            assert!(compact.x < comfortable.x && compact.y < comfortable.y, "{comfortable} {compact}");
+            assert_eq!(size(ui), comfortable);
+        });
+    }
+}
+
+#[test]
+fn in_a_bar_an_open_menu_gives_way_to_the_one_under_the_pointer() {
+    let ctx = with(Theme::default());
+    let run = |events| {
+        let (mut open, mut places) = ([false; 2], [Pos2::ZERO; 2]);
+        frame(&ctx, events, |ui| {
+            MenuBar::new().show(ui, |ui| {
+                for i in 0..2 {
+                    places[i] = ui.cursor().min + vec2(15.0, 0.0);
+                    open[i] = Menu::new("Menu").show(ui, |ui| MenuItem::new("Item").show(ui)).is_some();
+                }
+            });
+        });
+        (open, places)
+    };
+    let places = run(vec![]).1.map(|p| p + vec2(0.0, 12.0));
+    run(vec![Event::PointerMoved(places[1])]);
+    assert_eq!(run(vec![]).0, [false, false], "nothing opens before a click");
+    run(button(places[0], true));
+    run(button(places[0], false));
+    assert_eq!(run(vec![]).0, [true, false]);
+    run(vec![Event::PointerMoved(places[1])]);
+    run(vec![]);
+    assert_eq!(run(vec![]).0, [false, true]);
+}
+
+#[test]
+fn a_menu_in_a_menu_opens_beside_it_in_the_same_theme_and_closes_with_it() {
+    let ctx = with(Theme::new(Style::PLAIN, Palette::MONO_DARK));
+    let mut chosen = 0;
+    let mut run = |events| {
+        let (mut row, mut item) = (None, None);
+        frame(&ctx, events, |ui| {
+            theme_scope(
+                ui,
+                |t| t.style(Style::TECHNICAL),
+                |ui| {
+                    Menu::new("Outer").show(ui, |ui| {
+                        let top = ui.cursor().min;
+                        item = Menu::new("Inner").show(ui, |ui| {
+                            assert_eq!(theme(ui).style, Style::TECHNICAL);
+                            let r = MenuItem::new("Item").checked(true).show(ui);
+                            chosen += u32::from(r.clicked());
+                            r.rect
+                        });
+                        row = Some(Rect::from_min_size(top, vec2(150.0, Style::TECHNICAL.height)));
+                    });
+                },
+            );
+        });
+        (row, item)
+    };
+    let at = pos2(25.0, 18.0);
+    run(vec![]);
+    run(button(at, true));
+    run(button(at, false));
+    run(vec![]);
+    let (row, item) = run(vec![]);
+    let row = row.expect("the outer menu is open");
+    assert!(item.is_none());
+    run(vec![Event::PointerMoved(row.center())]);
+    run(vec![]);
+    let item = run(vec![]).1.expect("the inner menu is open");
+    assert!(item.left() > row.right(), "beside: {item} {row}");
+    run(vec![Event::PointerMoved(item.center())]);
+    run(button(item.center(), true));
+    run(button(item.center(), false));
+    run(vec![]);
+    let (row, item) = run(vec![]);
+    assert!(row.is_none() && item.is_none(), "both closed");
+    assert_eq!(chosen, 1);
+}
+
+#[test]
+fn a_context_menu_opens_with_the_secondary_button_only() {
+    let ctx = with(Theme::default());
+    let run = |which, pressed| {
+        let mut open = false;
+        let at = pos2(15.0, 12.0);
+        let events = vec![Event::PointerMoved(at), Event::PointerButton { pos: at, button: which, pressed, modifiers: Modifiers::NONE }];
+        frame(&ctx, events, |ui| {
+            let r = Button::new("Something").show(ui);
+            open = Menu::context(ui, &r, |ui| MenuItem::new("Item").show(ui)).is_some();
+        });
+        open
+    };
+    run(PointerButton::Primary, true);
+    assert!(!run(PointerButton::Primary, false));
+    run(PointerButton::Secondary, true);
+    assert!(run(PointerButton::Secondary, false));
+}
+
+#[test]
+fn components_with_a_style_of_their_own_wrap_and_leave_the_rest_as_it_was() {
+    let ctx = with(Theme::default());
+    frame(&ctx, vec![], |ui| {
+        ui.set_max_width(300.0);
+        let before = ui.style().clone();
+        let row = ui.horizontal_wrapped(|ui| {
+            for style in Style::ALL.into_iter().chain(Style::ALL) {
+                Button::new("A button").style(style.clone()).show(ui);
+                Menu::new("More").style(style).show(ui, |_| ());
+            }
+        });
+        let size = row.response.rect.size();
+        assert!(size.x <= 300.0 && size.y > 100.0, "{size}");
+        assert_eq!(*ui.style(), before);
+    });
 }

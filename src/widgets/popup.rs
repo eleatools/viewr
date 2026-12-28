@@ -2,7 +2,8 @@
 
 use crate::theme::{Theme, carry, theme};
 use egui::{
-    Frame, Popup, PopupAnchor, Response, RichText, ScrollArea, Shape, Tooltip, Ui, UiKind, UiStackInfo, containers::menu::MenuConfig,
+    Frame, Popup, PopupAnchor, Response, RichText, ScrollArea, SetOpenCommand, Shape, Tooltip, Ui, UiKind, UiStackInfo,
+    containers::menu::MenuConfig,
 };
 use std::sync::Arc;
 
@@ -15,6 +16,8 @@ const LIST_MARGIN: f32 = 6.0;
 pub(super) enum Opens {
     /// Under a component, by clicking it.
     Under,
+    /// Under a component, at once.
+    Now,
     /// At the pointer, by clicking with the secondary button.
     AtPointer,
 }
@@ -24,30 +27,41 @@ pub(super) fn list<R>(t: &Arc<Theme>, r: &Response, opens: Opens, width: f32, ro
     let info = UiStackInfo::new(UiKind::Menu).with_tag_value(MenuConfig::MENU_CONFIG_TAG, MenuConfig::new());
     let popup = match opens {
         Opens::Under => Popup::menu(r).gap(4.0),
+        Opens::Now => Popup::menu(r).gap(4.0).open_memory(Some(SetOpenCommand::Bool(true))),
         Opens::AtPointer => Popup::context_menu(r),
     };
     let style = t.clone();
     let popup = popup.width(width).info(carry(info, t)).style(move |s: &mut egui::Style| style.apply(s)).frame(Frame::NONE);
-    let shown = popup.show(|ui| {
-        // Rows share the width of the widest, which is known from the frame before.
-        let id = ui.scope_id().with("widest");
-        let inner = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0).max(width - 2.0 * LIST_MARGIN);
-        let slot = ui.painter().add(Shape::Noop);
-        let list = Frame::NONE.inner_margin(LIST_MARGIN).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.set_width(inner);
-            let out = ScrollArea::vertical().max_height(LIST_HEIGHT).show(ui, rows).inner;
-            let widest = ui.min_rect().width().ceil();
-            if widest > inner {
-                ui.data_mut(|d| d.insert_temp(id, widest));
-                ui.ctx().request_repaint();
-            }
-            out
-        });
-        ui.painter().set(slot, t.card(list.response.rect, true));
-        list.inner
+    popup.show(|ui| list_body(ui, t, width, rows)).map(|s| s.inner)
+}
+
+/// Leaves nothing to see of the frame egui draws around a list.
+pub(super) fn bare(s: &mut egui::Style) {
+    s.visuals.window_fill = egui::Color32::TRANSPARENT;
+    s.visuals.window_stroke = egui::Stroke::NONE;
+    s.visuals.popup_shadow = egui::Shadow::NONE;
+    s.spacing.menu_margin = egui::Margin::ZERO;
+}
+
+/// The inside of a list that has opened, with its body.
+pub(super) fn list_body<R>(ui: &mut Ui, t: &Theme, width: f32, rows: impl FnOnce(&mut Ui) -> R) -> R {
+    // Rows share the width of the widest, which is known from the frame before.
+    let id = ui.scope_id().with("widest");
+    let inner = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0).max(width - 2.0 * LIST_MARGIN);
+    let slot = ui.painter().add(Shape::Noop);
+    let list = Frame::NONE.inner_margin(LIST_MARGIN).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.set_width(inner);
+        let out = ScrollArea::vertical().max_height(LIST_HEIGHT).show(ui, rows).inner;
+        let widest = ui.min_rect().width().ceil();
+        if widest > inner {
+            ui.data_mut(|d| d.insert_temp(id, widest));
+            ui.ctx().request_repaint();
+        }
+        out
     });
-    shown.map(|s| s.inner)
+    ui.painter().set(slot, t.card(list.response.rect, true));
+    list.inner
 }
 
 /// Shows `text` while the pointer rests on something, also when that is switched off. viewr's components have a `tooltip`

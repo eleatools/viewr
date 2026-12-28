@@ -45,7 +45,7 @@ impl<'a, T: PartialEq + Clone> Dropdown<'a, T> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { value, options, name, width, over } = self;
         over.show(ui, |ui, t| {
-            let (height, pad) = (t.control_height(), t.style.padding.x);
+            let (height, pad) = (t.control_height(), t.padding().x);
             let width = width.unwrap_or_else(|| ui.available_width()).max(height + 2.0 * pad);
             let (rect, mut r) = ui.allocate_exact_size(vec2(width, height), Sense::click());
             let shown = name(value);

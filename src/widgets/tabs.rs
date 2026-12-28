@@ -48,7 +48,7 @@ impl<'a, T: PartialEq + Clone> Tabs<'a, T> {
             for option in options {
                 let label = name(option);
                 let text = ui.painter().layout_no_wrap(t.caption(&label), t.caption_font(), Color32::PLACEHOLDER);
-                let width = text.size().x + 2.0 * t.style.padding.x;
+                let width = text.size().x + 2.0 * t.padding().x;
                 if at.x > 0.0 && at.x + width > room {
                     at = vec2(0.0, at.y + height + gap);
                 }

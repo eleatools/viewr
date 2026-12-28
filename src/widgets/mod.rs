@@ -53,7 +53,7 @@ mod toggle;
 pub use button::{Button, ButtonKind};
 pub use card::Card;
 pub use dropdown::Dropdown;
-pub use menu::{Menu, MenuItem};
+pub use menu::{Menu, MenuBar, MenuItem};
 pub use popup::tooltip;
 pub use progress::Progress;
 pub use slider::Slider;
@@ -72,7 +72,7 @@ impl Overrides {
     /// Draws a component with its theme and its tooltip.
     fn show(mut self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> Response) -> Response {
         let tooltip = self.tooltip.take();
-        self.enter(ui, |ui, t| {
+        self.alone(ui, |ui, t| {
             let r = draw(ui, t);
             if let Some(text) = tooltip {
                 popup::show_tooltip(t, &r, &text);

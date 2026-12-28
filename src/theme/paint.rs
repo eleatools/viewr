@@ -48,8 +48,8 @@ impl Theme {
         // egui draws check boxes and slider tracks with this; they must stand out from the panel.
         v.widgets.inactive.bg_fill = p.line;
         s.visuals = v;
-        s.spacing.item_spacing = vec2(st.gap, st.gap);
-        s.spacing.button_padding = st.padding;
+        s.spacing.item_spacing = vec2(self.gap(), self.gap());
+        s.spacing.button_padding = self.padding();
         s.spacing.interact_size.y = self.control_height();
         let (text, mono, size) = (&self.fonts.text, &self.fonts.mono, self.text_size);
         s.text_styles = [
@@ -91,6 +91,17 @@ impl Theme {
                 let ring = edge.map_or(Stroke::NONE, |c| Stroke::new(1.5, c));
                 self.surface(rect, s.corner, p.text.gamma_multiply(0.07), ring)
             }
+            Field::Sunk => {
+                // The edge above is in shadow, and shows over the top of the floor.
+                let shade = mix(p.bg, Color32::BLACK, if p.dark { 0.6 } else { 0.22 });
+                let floor = Rect::from_min_max(rect.min + vec2(0.0, 2.0), rect.max);
+                let ring = Stroke::new(if edge.is_some() { 1.5 } else { 1.0 }, edge.unwrap_or(p.line));
+                Shape::Vec(vec![
+                    self.surface(rect, s.corner, shade, Stroke::NONE),
+                    self.surface(floor, s.corner, p.bg, Stroke::NONE),
+                    self.surface(rect, s.corner, Color32::TRANSPARENT, ring),
+                ])
+            }
             Field::Underlined => {
                 let line = Stroke::new(if edge.is_some() { 2.0 } else { 1.0 }, edge.unwrap_or(p.muted));
                 Shape::Vec(vec![
@@ -99,6 +110,17 @@ impl Theme {
                 ])
             }
         }
+    }
+
+    /// A key: its face and, below it, the side it goes down by while `pressed`. Returns the face.
+    pub(crate) fn key(&self, painter: &Painter, rect: Rect, fill: Color32, pressed: bool) -> Rect {
+        let side = 3.0;
+        let face = Rect::from_min_max(rect.min, rect.max - vec2(0.0, side));
+        let below = face.translate(vec2(0.0, side));
+        let face = if pressed { below } else { face };
+        painter.add(self.surface(below, self.style.corner, mix(fill, Color32::BLACK, 0.4), Stroke::NONE));
+        painter.add(self.surface(face, self.style.corner, fill, Stroke::NONE));
+        face
     }
 
     /// A card, or a list floating above the rest.
@@ -140,7 +162,13 @@ impl Theme {
     /// Without a border, a card is told from what is behind it by a stronger fill.
     pub(crate) fn card_fill(&self) -> Color32 {
         let p = &self.palette;
-        if self.style.border > 0.0 { p.panel } else { mix(p.panel, p.raised, 0.6) }
+        if self.style.flat {
+            p.bg
+        } else if self.style.border > 0.0 {
+            p.panel
+        } else {
+            mix(p.panel, p.raised, 0.6)
+        }
     }
 
     /// Marks the component that has the keyboard.

@@ -27,10 +27,10 @@ impl Card {
     /// Draws the card across the width there is, and returns what `contents` returns.
     pub fn show<R>(self, ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
         let Self { title, over } = self;
-        over.enter(ui, |ui, t| {
+        over.section(ui, |ui, t| {
             // The body is drawn behind the contents once their size is known.
             let slot = ui.painter().add(Shape::Noop);
-            let margin = Margin::same(t.style.card_padding.clamp(0.0, 127.0) as i8);
+            let margin = Margin::same(t.card_padding().clamp(0.0, 127.0) as i8);
             let out = Frame::NONE.inner_margin(margin).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if !title.is_empty() {

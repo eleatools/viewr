@@ -4,8 +4,8 @@
 
 use eframe::egui::{self, Color32, Ui};
 use viewr::{
-    Button, Card, Checkbox, Dropdown, Field, Fonts, Menu, MenuItem, Palette, Progress, Radio, Slider, Style, Switch, Tabs, TextInput,
-    Theme, install, theme,
+    Button, Card, Checkbox, Density, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Palette, Progress, Radio, Slider, Style, Switch,
+    Tabs, TextInput, Theme, install, theme, theme_scope,
 };
 
 /// What a form edits. The form names no theme, so the same code is drawn in each.
@@ -18,9 +18,27 @@ struct Form {
     summary: bool,
     active: bool,
     amount: f32,
+    link: bool,
+    may: &'static str,
+    invite: String,
 }
 
 impl Form {
+    fn new() -> Self {
+        Self {
+            name: String::new(),
+            page: "General",
+            every: "Every day",
+            copies: 1,
+            summary: true,
+            active: true,
+            amount: 0.6,
+            link: true,
+            may: "Can view",
+            invite: String::new(),
+        }
+    }
+
     fn show(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             Tabs::new(&mut self.page, &["General", "Sharing"], |s| s.to_string()).show(ui);
@@ -31,6 +49,27 @@ impl Form {
                 MenuItem::new("Delete").danger().show(ui);
             });
         });
+        match self.page {
+            "General" => self.general(ui),
+            _ => self.sharing(ui),
+        }
+    }
+
+    fn sharing(&mut self, ui: &mut Ui) {
+        Switch::new(&mut self.link, "Anyone with the link").show(ui);
+        ui.add_enabled_ui(self.link, |ui| {
+            for may in ["Can view", "Can comment", "Can edit"] {
+                Radio::new(&mut self.may, may, may).show(ui);
+            }
+        });
+        ui.separator();
+        TextInput::new(&mut self.invite).hint("E-mail address").show(ui);
+        if ui.add_enabled(!self.invite.is_empty(), Button::new("Invite").primary()).clicked() {
+            self.invite.clear();
+        }
+    }
+
+    fn general(&mut self, ui: &mut Ui) {
         TextInput::new(&mut self.name).hint("Project name").show(ui);
         Dropdown::new(&mut self.every, &["Every day", "Every week", "Never"], |s| s.to_string()).show(ui);
         Checkbox::new(&mut self.summary, "Send a summary").show(ui);
@@ -70,17 +109,47 @@ impl Gallery {
             s.ornaments = false;
             s.gap = 6.0;
         });
-        let form = Form { name: String::new(), page: "General", copies: 1, every: "Every day", summary: true, active: true, amount: 0.6 };
         Self {
             theme: Theme::default(),
             styles: Style::ALL.into_iter().chain([terminal]).collect(),
-            forms: vec![form; 5],
+            forms: vec![Form::new(); 8],
             email: "someone at example.com".into(),
         }
     }
 
+    fn menus(&mut self, ui: &mut Ui) {
+        MenuBar::new().show(ui, |ui| {
+            Menu::new("File").show(ui, |ui| {
+                if MenuItem::new("Reset the forms").show(ui).clicked() {
+                    self.forms.fill(Form::new());
+                }
+                ui.separator();
+                if MenuItem::new("Quit").show(ui).clicked() {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            Menu::new("View").show(ui, |ui| {
+                Menu::new("Style").show(ui, |ui| {
+                    for style in &self.styles {
+                        if MenuItem::new(style.name.clone()).checked(*style == self.theme.style).show(ui).clicked() {
+                            self.theme.style = style.clone();
+                        }
+                    }
+                });
+                Menu::new("Palette").show(ui, |ui| {
+                    for palette in Palette::ALL {
+                        if MenuItem::new(palette.name.clone()).checked(palette == self.theme.palette).show(ui).clicked() {
+                            self.theme.palette = palette;
+                        }
+                    }
+                });
+            });
+        });
+    }
+
     fn settings(&mut self, ui: &mut Ui) {
         let before = self.theme.clone();
+        self.menus(ui);
         ui.horizontal(|ui| {
             ui.label("Style");
             Dropdown::new(&mut self.theme.style, &self.styles, |s| s.name.to_string()).width(150.0).show(ui);
@@ -90,6 +159,9 @@ impl Gallery {
             Dropdown::new(&mut self.theme.fonts, &[Fonts::plex(), Fonts::inter(), Fonts::EGUI], |f| f.name.to_string())
                 .width(130.0)
                 .show(ui);
+            let mut compact = self.theme.density == Density::Compact;
+            Switch::new(&mut compact, "Compact").show(ui);
+            self.theme.density = if compact { Density::Compact } else { Density::Comfortable };
         });
         if self.theme != before {
             install(ui.ctx(), self.theme.clone());
@@ -99,16 +171,20 @@ impl Gallery {
     fn contents(&mut self, ui: &mut Ui) {
         self.settings(ui);
         ui.add_space(4.0);
-        ui.weak("Each card has a style of its own. Colours and fonts follow the app.");
+        ui.weak("Each card has a style of its own. Colours, fonts and density follow the app.");
+        let (own, rest) = self.forms.split_at_mut(Style::ALL.len());
+        let mut cards = Style::ALL.into_iter().zip(own);
         ui.columns(3, |columns| {
-            for ((ui, style), form) in columns.iter_mut().zip(Style::ALL).zip(&mut self.forms) {
+            for (ui, (style, form)) in columns.iter_mut().zip(cards.by_ref()) {
                 Card::new(style.name.clone()).style(style).show(ui, |ui| form.show(ui));
             }
         });
         ui.add_space(4.0);
-        ui.weak("The style follows the app. The second card has its own accent, the third its own palette.");
         ui.columns(3, |columns| {
-            Card::new("Like the app").show(&mut columns[0], |ui| {
+            for (ui, (style, form)) in columns.iter_mut().zip(cards) {
+                Card::new(style.name.clone()).style(style).show(ui, |ui| form.show(ui));
+            }
+            Card::new("Like the app").show(&mut columns[2], |ui| {
                 ui.label("Buttons with a style of their own:");
                 ui.horizontal_wrapped(|ui| {
                     for style in &self.styles {
@@ -119,9 +195,20 @@ impl Gallery {
                 let problem = (!self.email.contains('@')).then_some("An address has an @ in it");
                 TextInput::new(&mut self.email).hint("E-mail").error(problem).show(ui);
             });
-            Card::new("Own accent").accent(Color32::from_rgb(214, 112, 48)).show(&mut columns[1], |ui| self.forms[3].show(ui));
-            let other = if theme(&columns[2]).palette.dark { Palette::BRICK_LIGHT } else { Palette::TEAL_DARK };
-            Card::new("Own palette").palette(other).show(&mut columns[2], |ui| self.forms[4].show(ui));
+        });
+        ui.add_space(4.0);
+        ui.weak("The style follows the app. Each card changes one thing: the accent, the palette or the density.");
+        ui.columns(3, |columns| {
+            Card::new("Own accent").accent(Color32::from_rgb(214, 112, 48)).show(&mut columns[0], |ui| rest[0].show(ui));
+            let other = if theme(&columns[1]).palette.dark { Palette::BRICK_LIGHT } else { Palette::TEAL_DARK };
+            Card::new("Own palette").palette(other).show(&mut columns[1], |ui| rest[1].show(ui));
+            theme_scope(
+                &mut columns[2],
+                |t| t.density(Density::Compact),
+                |ui| {
+                    Card::new("Compact").show(ui, |ui| rest[2].show(ui));
+                },
+            );
         });
     }
 }

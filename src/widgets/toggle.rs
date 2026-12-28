@@ -93,7 +93,8 @@ impl<'a> Checkbox<'a> {
         over.show(ui, |ui, t| {
             toggle(ui, t, Role::CheckBox, on, &label, Vec2::splat(18.0), |painter, rect, on, hover| {
                 let (fill, edge) = body(t, on, hover);
-                painter.add(t.surface(rect, t.style.corner * 0.6, fill, edge));
+                // Never so round that it is taken for a radio button.
+                painter.add(t.surface(rect, (t.style.corner * 0.6).min(5.0), fill, edge));
                 if on > 0.0 {
                     let at = |x: f32, y: f32| rect.min + vec2(x, y) * rect.size();
                     let tick = vec![at(0.25, 0.52), at(0.43, 0.70), at(0.76, 0.32)];

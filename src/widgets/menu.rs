@@ -1,13 +1,69 @@
-//! Lists of actions.
+//! Lists of actions, and bars of them.
 
-use super::popup::{Opens, list};
-use crate::theme::{Overrides, theme};
-use egui::{Color32, Response, Role, Sense, Shape, Stroke, Ui, WidgetInfo, pos2, vec2};
+use super::popup::{Opens, bare, list, list_body};
+use crate::theme::{Overrides, Theme, carry, theme};
+use egui::{
+    Color32, Id, Layout, Response, Role, Sense, Shape, Stroke, Ui, UiBuilder, UiStackInfo, WidgetInfo,
+    containers::menu::{MenuConfig, MenuState, SubMenu, is_in_menu},
+    pos2, vec2,
+};
+use std::sync::Arc;
 
 /// The narrowest a menu gets.
 const WIDTH: f32 = 180.0;
+/// Marks what is inside a menu bar, with the place where the bar keeps which of its menus is open.
+const BAR: &str = "viewr.menu_bar";
 
-/// A button that opens a list of actions. The list closes once one is chosen.
+/// A row of menus, such as File, Edit and View along the top of a window. Once one of them is open, moving the pointer to another
+/// opens that one.
+///
+/// ```
+/// # fn draw(ui: &mut egui::Ui) {
+/// use viewr::{Menu, MenuBar, MenuItem};
+/// MenuBar::new().show(ui, |ui| {
+///     Menu::new("File").show(ui, |ui| {
+///         MenuItem::new("New").show(ui);
+///         // A menu inside a menu opens beside it.
+///         Menu::new("Open recent").show(ui, |ui| MenuItem::new("notes.txt").show(ui));
+///     });
+///     Menu::new("Help").show(ui, |ui| MenuItem::new("About").show(ui));
+/// });
+/// # }
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct MenuBar {
+    pub(super) over: Overrides,
+}
+
+component!(container [] MenuBar);
+
+impl MenuBar {
+    /// A menu bar.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Draws the bar across the width there is, and returns what `menus` returns. Other components can stand beside the menus.
+    pub fn show<R>(self, ui: &mut Ui, menus: impl FnOnce(&mut Ui) -> R) -> R {
+        self.over.section(ui, |ui, t| {
+            let inset = 3.0;
+            let size = vec2(ui.available_width(), t.control_height() + 2.0 * inset);
+            let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+            ui.painter().add(t.surface(rect, t.style.corner, t.card_fill(), Stroke::new(t.style.border, t.palette.line)));
+            let info = UiStackInfo::default().with_tag_value(BAR, ui.scope_id().with(BAR));
+            let inside =
+                UiBuilder::new().max_rect(rect.shrink(inset)).layout(Layout::left_to_right(egui::Align::Center)).ui_stack_info(info);
+            ui.scope_builder(inside, |ui| {
+                ui.spacing_mut().item_spacing.x = 2.0;
+                menus(ui)
+            })
+            .inner
+        })
+    }
+}
+
+/// A button that opens a list of actions. The list closes once one is chosen. Inside another menu it is a row that opens its list
+/// beside it.
 ///
 /// ```
 /// # fn draw(ui: &mut egui::Ui) {
@@ -36,22 +92,8 @@ impl Menu {
     /// Draws the button, and the menu while open. Returns what `items` returns in the frames in which the menu is open.
     pub fn show<R>(self, ui: &mut Ui, items: impl FnOnce(&mut Ui) -> R) -> Option<R> {
         let Self { label, over } = self;
-        over.enter(ui, |ui, t| {
-            let text = ui.painter().layout_no_wrap(t.caption(&label), t.caption_font(), t.palette.text);
-            let pad = t.style.padding.x;
-            let (rect, r) = ui.allocate_exact_size(vec2(text.size().x + 2.0 * pad + 14.0, t.control_height()), Sense::click());
-            r.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &label));
-            let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&r));
-            let lit = if open { 1.0 } else { ui.ctx().animate_bool(r.id, r.hovered()) };
-            ui.painter().add(t.surface(rect, t.style.corner, t.palette.text.gamma_multiply(0.08 * lit), Stroke::NONE));
-            ui.painter().galley(pos2(rect.left() + pad, rect.center().y - text.size().y / 2.0), text, t.palette.text);
-            let c = pos2(rect.right() - pad - 1.0, rect.center().y);
-            ui.painter().add(super::arrow_down(c, t.palette.muted));
-            if r.has_focus() {
-                t.focus_ring(ui.painter(), rect);
-            }
-            list(t, &r, Opens::Under, WIDTH, items)
-        })
+        let inside = is_in_menu(ui);
+        over.alone(ui, |ui, t| if inside { beside(ui, t, &label, items) } else { under(ui, t, &label, items) })
     }
 
     /// A menu that opens at the pointer when `on` is clicked with the secondary button. `on` must take clicks: give a label
@@ -61,11 +103,135 @@ impl Menu {
     }
 }
 
+/// A menu that opens under its button.
+fn under<R>(ui: &mut Ui, t: &Arc<Theme>, label: &str, items: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let bar = ui.stack().iter().find_map(|node| node.tags().get_downcast::<Id>(BAR).copied());
+    let text = ui.painter().layout_no_wrap(t.caption(label), t.caption_font(), t.palette.text);
+    let pad = t.padding().x;
+    // In a bar it is plain that these are menus, so they need no arrow.
+    let arrow = if bar.is_some() { 0.0 } else { 14.0 };
+    let (rect, r) = ui.allocate_exact_size(vec2(text.size().x + 2.0 * pad + arrow, t.control_height()), Sense::click());
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), label));
+
+    let id = egui::Popup::default_response_id(&r);
+    let mut opens = Opens::Under;
+    if let Some(bar) = bar
+        && r.hovered()
+        && !r.clicked()
+        && let Some(other) = ui.data(|d| d.get_temp::<Id>(bar))
+        && other != id
+        && egui::Popup::is_id_open(ui.ctx(), other)
+    {
+        opens = Opens::Now;
+    }
+    let open = egui::Popup::is_id_open(ui.ctx(), id);
+    let lit = if open { 1.0 } else { ui.ctx().animate_bool(r.id, r.hovered()) };
+    ui.painter().add(t.surface(rect, t.style.corner, t.palette.text.gamma_multiply(0.08 * lit), Stroke::NONE));
+    ui.painter().galley(pos2(rect.left() + pad, rect.center().y - text.size().y / 2.0), text, t.palette.text);
+    if arrow > 0.0 {
+        ui.painter().add(super::arrow_down(pos2(rect.right() - pad - 1.0, rect.center().y), t.palette.muted));
+    }
+    if r.has_focus() {
+        t.focus_ring(ui.painter(), rect);
+    }
+    let shown = list(t, &r, opens, WIDTH, items);
+    if let Some(bar) = bar
+        && shown.is_some()
+    {
+        ui.data_mut(|d| d.insert_temp(bar, id));
+    }
+    shown
+}
+
+/// A menu that opens beside its row in another menu.
+fn beside<R>(ui: &mut Ui, t: &Arc<Theme>, label: &str, items: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let id = SubMenu::id_from_widget_id(ui.next_auto_id());
+    let open = MenuState::from_ui(ui, |state, _| state.open_item == Some(id));
+    let r = row(ui, t, Row { label, end: End::Arrow, open, role: Role::MenuItem, ..Row::default() });
+    let style = t.clone();
+    // egui draws the frame of a list that opens beside another, so it is made invisible and ours is drawn inside.
+    let config = MenuConfig::new().style(move |s: &mut egui::Style| {
+        style.apply(s);
+        bare(s);
+    });
+    let shown = SubMenu::new().config(config).show(ui, &r, |ui| {
+        let inside = UiBuilder::new().ui_stack_info(carry(UiStackInfo::default(), t));
+        ui.scope_builder(inside, |ui| {
+            t.apply(ui.style_mut());
+            list_body(ui, t, WIDTH, items)
+        })
+        .inner
+    });
+    shown.map(|s| s.inner)
+}
+
+/// What stands at the end of a row.
+#[derive(Default)]
+enum End<'a> {
+    #[default]
+    Nothing,
+    Keys(&'a str),
+    Arrow,
+}
+
+#[derive(Default)]
+struct Row<'a> {
+    label: &'a str,
+    end: End<'a>,
+    checked: Option<bool>,
+    danger: bool,
+    open: bool,
+    role: Role,
+}
+
+fn row(ui: &mut Ui, t: &Theme, row: Row<'_>) -> Response {
+    let Row { label, end, checked, danger, open, role } = row;
+    let p = &t.palette;
+    let (color, wash) = if danger { (p.error, p.error) } else { (p.text, p.accent) };
+    let text = ui.painter().layout_no_wrap(label.to_owned(), t.text_font(), color);
+    let keys = if let End::Keys(keys) = end { keys } else { "" };
+    let keys = ui.painter().layout_no_wrap(keys.to_owned(), t.text_font(), Color32::PLACEHOLDER);
+    let start = if checked.is_some() { 30.0 } else { 8.0 };
+    let after = match end {
+        End::Nothing => 8.0,
+        End::Keys(_) => 24.0 + keys.size().x + 8.0,
+        End::Arrow => 32.0,
+    };
+    let needed = start + text.size().x + after;
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width().max(needed), t.control_height()), Sense::click());
+    r.widget_info(|| match checked {
+        Some(on) => WidgetInfo::selected(role, ui.is_enabled(), on, label),
+        None => WidgetInfo::labeled(role, ui.is_enabled(), label),
+    });
+    let here = r.hovered() || r.has_focus() || open;
+    if here {
+        let fill = wash.gamma_multiply(if danger { 0.12 } else { 0.22 });
+        ui.painter().add(t.surface(rect, t.style.corner, fill, Stroke::NONE));
+    }
+    // Secondary text would be hard to read on the highlight.
+    let quiet = if here { p.text } else { p.muted };
+    let y = |height: f32| rect.center().y - height / 2.0;
+    if checked == Some(true) {
+        let c = pos2(rect.left() + 16.0, rect.center().y);
+        let tick = vec![c + vec2(-5.0, 0.0), c + vec2(-1.5, 3.5), c + vec2(5.0, -4.0)];
+        ui.painter().add(Shape::line(tick, Stroke::new(2.0, color)));
+    }
+    ui.painter().galley(pos2(rect.left() + start, y(text.size().y)), text, color);
+    if matches!(end, End::Arrow) {
+        let c = pos2(rect.right() - 13.0, rect.center().y);
+        let arrow = vec![c + vec2(-2.0, -4.0), c + vec2(2.0, 0.0), c + vec2(-2.0, 4.0)];
+        ui.painter().add(Shape::line(arrow, Stroke::new(1.5, quiet)));
+    }
+    ui.painter().galley(pos2(rect.right() - 8.0 - keys.size().x, y(keys.size().y)), keys, quiet);
+    r
+}
+
 /// An action in a [`Menu`].
 #[derive(Debug, Clone)]
 pub struct MenuItem {
     label: String,
     shortcut: String,
+    checked: Option<bool>,
     danger: bool,
     pub(super) over: Overrides,
 }
@@ -75,11 +241,16 @@ component!([] MenuItem);
 impl MenuItem {
     /// An action with this text.
     pub fn new(label: impl Into<String>) -> Self {
-        Self { label: label.into(), shortcut: String::new(), danger: false, over: Overrides::default() }
+        Self { label: label.into(), shortcut: String::new(), checked: None, danger: false, over: Overrides::default() }
     }
     /// Names the keys that do the same. This only shows them: your program handles the keys.
     pub fn shortcut(mut self, keys: impl Into<String>) -> Self {
         self.shortcut = keys.into();
+        self
+    }
+    /// Makes it something that is on or off, with a tick while on. Give it to every item of a group, so that their texts line up.
+    pub fn checked(mut self, on: bool) -> Self {
+        self.checked = Some(on);
         self
     }
     /// Marks an action that destroys something.
@@ -90,25 +261,11 @@ impl MenuItem {
 
     /// Draws the action.
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Self { label, shortcut, danger, over } = self;
+        let Self { label, shortcut, checked, danger, over } = self;
         over.show(ui, |ui, t| {
-            let p = &t.palette;
-            let (color, wash) = if danger { (p.error, p.error) } else { (p.text, p.accent) };
-            let text = ui.painter().layout_no_wrap(label.clone(), t.text_font(), color);
-            let keys = ui.painter().layout_no_wrap(shortcut, t.text_font(), Color32::PLACEHOLDER);
-            let gap = if keys.size().x > 0.0 { 24.0 } else { 0.0 };
-            let needed = text.size().x + gap + keys.size().x + 16.0;
-            let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width().max(needed), t.control_height()), Sense::click());
-            r.widget_info(|| WidgetInfo::labeled(Role::MenuItem, ui.is_enabled(), &label));
-            let here = r.hovered() || r.has_focus();
-            let fill = if here { wash.gamma_multiply(if danger { 0.12 } else { 0.22 }) } else { Color32::TRANSPARENT };
-            ui.painter().add(if here { t.surface(rect, t.style.corner, fill, Stroke::NONE) } else { Shape::Noop });
-            // Secondary text would be hard to read on the highlight.
-            let keys_color = if here { p.text } else { p.muted };
-            let y = |height: f32| rect.center().y - height / 2.0;
-            ui.painter().galley(pos2(rect.right() - 8.0 - keys.size().x, y(keys.size().y)), keys, keys_color);
-            ui.painter().galley(pos2(rect.left() + 8.0, y(text.size().y)), text, color);
-            r
+            let role = if checked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem };
+            let end = if shortcut.is_empty() { End::Nothing } else { End::Keys(&shortcut) };
+            row(ui, t, Row { label: &label, end, checked, danger, open: false, role })
         })
     }
 }

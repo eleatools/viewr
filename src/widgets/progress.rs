@@ -1,7 +1,7 @@
 //! How far something is.
 
 use crate::theme::{Bar, Overrides, mix};
-use egui::{Rect, Response, Role, Sense, Ui, WidgetInfo, pos2, vec2};
+use egui::{Color32, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 
 /// How far something is, from 0 to 1.
 #[derive(Debug, Clone)]
@@ -31,6 +31,21 @@ impl Progress {
                     painter.rect_filled(bar, round, off);
                     if fraction > 0.0 {
                         painter.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * fraction, bar.height())), round, on);
+                    }
+                }
+                Bar::Framed => {
+                    let line = t.style.border.max(1.0);
+                    painter.add(t.surface(rect, t.style.corner, Color32::TRANSPARENT, Stroke::new(line, on)));
+                    let inner = rect.shrink(line + 1.5);
+                    // Never shorter than it is high, or its round ends would not fit.
+                    let length = (inner.width() * fraction).max(inner.height());
+                    if fraction > 0.0 {
+                        painter.add(t.surface(
+                            Rect::from_min_size(inner.min, vec2(length, inner.height())),
+                            t.style.corner,
+                            on,
+                            Stroke::NONE,
+                        ));
                     }
                 }
                 Bar::Blocks => {

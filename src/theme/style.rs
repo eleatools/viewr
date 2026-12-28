@@ -11,8 +11,12 @@ pub enum Fill {
     Solid,
     /// A wash of colour without a border.
     Tint,
-    /// A border only, filled under the pointer.
+    /// A border only, filled under the pointer. The main action is filled.
     Hollow,
+    /// A border only, in the colour of what the button is for. Nothing is filled, the main action included.
+    Outline,
+    /// A key that stands above the page and goes down while pressed.
+    Raised,
 }
 
 /// How a field for text or a choice is drawn.
@@ -25,6 +29,8 @@ pub enum Field {
     Filled,
     /// A line under the text.
     Underlined,
+    /// A box sunk into the page.
+    Sunk,
 }
 
 /// How progress is drawn.
@@ -35,6 +41,8 @@ pub enum Bar {
     Smooth,
     /// A row of blocks.
     Blocks,
+    /// A bar inside an outline.
+    Framed,
 }
 
 /// How tabs are drawn.
@@ -68,6 +76,8 @@ pub struct Style {
     pub corner: f32,
     /// Size of the cut taken off two opposite corners, in place of rounding. 0 for none.
     pub cut: f32,
+    /// Cards have the colour of the window, so that only their border shows.
+    pub flat: bool,
     /// Width of borders. 0 for none.
     pub border: f32,
     /// How buttons are filled.
@@ -86,7 +96,7 @@ pub struct Style {
     pub caps: bool,
     /// Space between the edge of a control and its text.
     pub padding: Vec2,
-    /// Smallest height of a control.
+    /// Smallest height of a control. This and the lengths around it are what [`Density::Comfortable`](crate::Density) gives.
     pub height: f32,
     /// Space between components.
     pub gap: f32,
@@ -100,6 +110,7 @@ impl Style {
         name: Cow::Borrowed("Soft"),
         corner: 9.0,
         cut: 0.0,
+        flat: false,
         border: 0.0,
         fill: Fill::Tint,
         field: Field::Filled,
@@ -113,11 +124,12 @@ impl Style {
         gap: 10.0,
         card_padding: 18.0,
     };
-    /// Near-square boxes with hairline borders, set close together.
+    /// Near-square boxes with hairline borders.
     pub const PLAIN: Self = Self {
         name: Cow::Borrowed("Plain"),
         corner: 2.0,
         cut: 0.0,
+        flat: false,
         border: 1.0,
         fill: Fill::Solid,
         field: Field::Boxed,
@@ -126,16 +138,17 @@ impl Style {
         shadow: 0,
         ornaments: false,
         caps: false,
-        padding: vec2(10.0, 4.0),
-        height: 26.0,
-        gap: 8.0,
-        card_padding: 14.0,
+        padding: vec2(12.0, 6.0),
+        height: 32.0,
+        gap: 10.0,
+        card_padding: 18.0,
     };
     /// Cut corners, outlines, underlined fields, capitals and accent marks.
     pub const TECHNICAL: Self = Self {
         name: Cow::Borrowed("Technical"),
         corner: 0.0,
         cut: 7.0,
+        flat: false,
         border: 1.0,
         fill: Fill::Hollow,
         field: Field::Underlined,
@@ -144,13 +157,51 @@ impl Style {
         shadow: 0,
         ornaments: true,
         caps: true,
-        padding: vec2(12.0, 4.0),
-        height: 26.0,
-        gap: 8.0,
-        card_padding: 14.0,
+        padding: vec2(14.0, 6.0),
+        height: 32.0,
+        gap: 10.0,
+        card_padding: 18.0,
+    };
+    /// Round lines and no fills, on the colour of the window.
+    pub const OUTLINE: Self = Self {
+        name: Cow::Borrowed("Outline"),
+        corner: 14.0,
+        cut: 0.0,
+        flat: true,
+        border: 1.5,
+        fill: Fill::Outline,
+        field: Field::Boxed,
+        bar: Bar::Framed,
+        tabs: TabBar::Boxes,
+        shadow: 0,
+        ornaments: false,
+        caps: false,
+        padding: vec2(16.0, 6.0),
+        height: 32.0,
+        gap: 10.0,
+        card_padding: 20.0,
+    };
+    /// Buttons that stand up like keys, fields sunk into the page, and cards that float above it.
+    pub const RAISED: Self = Self {
+        name: Cow::Borrowed("Raised"),
+        corner: 6.0,
+        cut: 0.0,
+        flat: false,
+        border: 1.0,
+        fill: Fill::Raised,
+        field: Field::Sunk,
+        bar: Bar::Smooth,
+        tabs: TabBar::Pills,
+        shadow: 24,
+        ornaments: false,
+        caps: false,
+        padding: vec2(14.0, 6.0),
+        height: 34.0,
+        gap: 10.0,
+        card_padding: 18.0,
     };
     /// The built-in styles.
-    pub const ALL: [Self; 3] = [Self::SOFT, Self::PLAIN, Self::TECHNICAL];
+    pub const ALL: [Self; 5] = [Self::SOFT, Self::PLAIN, Self::TECHNICAL, Self::OUTLINE, Self::RAISED];
 
     /// The same style under another name.
     pub fn named(mut self, name: impl Into<Cow<'static, str>>) -> Self {

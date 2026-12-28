@@ -55,7 +55,7 @@ impl<'a> TextInput<'a> {
             // The body is drawn behind the text once its size and whether it has the keyboard are known.
             let slot = ui.painter().add(Shape::Noop);
             let line = ui.fonts_mut(|f| f.row_height(&t.text_font()));
-            let pad = vec2_margin(t.style.padding.x, (t.control_height() - line) / 2.0);
+            let pad = vec2_margin(t.padding().x, (t.control_height() - line) / 2.0);
             let inner = width.map_or(f32::INFINITY, |w| (w - pad.sum().x).max(0.0));
             let edit =
                 TextEdit::singleline(value).hint_text(hint).password(password).frame(Frame::NONE.inner_margin(pad)).desired_width(inner);
