@@ -1476,3 +1476,20 @@ fn an_app_decides_how_many_notices_there_are_where_and_for_how_long() {
     let (new, ..) = places(Align2::CENTER_BOTTOM);
     assert!((100.0..250.0).contains(&new.left()), "{new}");
 }
+
+#[test]
+fn marks_and_sizes_grow_with_the_text() {
+    let width = |text_size: f32| {
+        let ctx = with(Theme::default().text_size(text_size));
+        let mut widths = [0.0; 3];
+        window(&ctx, |ui| {
+            Sidebar::left("side").show(ui, |ui| widths[0] = ui.max_rect().width());
+            widths[1] = Checkbox::new(&mut true, "").show(ui).rect.width();
+            widths[2] = Switch::new(&mut true, "").show(ui).rect.width();
+        });
+        widths
+    };
+    let (usual, double) = (width(13.5), width(27.0));
+    assert_eq!((usual[1], usual[2], double[1], double[2]), (18.0, 36.0, 36.0, 72.0));
+    assert!(double[0] > usual[0] + 200.0, "{usual:?} {double:?}");
+}

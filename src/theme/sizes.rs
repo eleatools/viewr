@@ -5,7 +5,8 @@ use egui::{Vec2, vec2};
 /// The longest a length can be, so that a mistake in one does no harm.
 const LONGEST: f32 = 10_000.0;
 
-/// The sizes components have unless one of them is given its own, in points. Change them for the whole app or for a section:
+/// The sizes components have unless one of them is given its own, in points beside text of the usual size, 13.5. They grow and
+/// shrink with the text. Change them for the whole app or for a section:
 ///
 /// ```
 /// use viewr::Theme;

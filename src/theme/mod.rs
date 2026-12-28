@@ -125,11 +125,11 @@ impl Theme {
     }
     /// One of the sizes that hold for every component.
     pub(crate) fn size(&self, which: impl Fn(&Sizes) -> f32) -> f32 {
-        self.scaled(self.sizes.get(which))
+        self.scaled(self.sizes.get(which)).round()
     }
-    /// A length in a drawing.
+    /// A length made for text of the usual size, beside text of this size.
     pub(crate) fn scaled(&self, length: f32) -> f32 {
-        length
+        length * (self.text_size / TEXT_SIZE)
     }
     /// A length of the style, or this part of it when compact.
     fn room(&self, length: f32, part: f32) -> f32 {
