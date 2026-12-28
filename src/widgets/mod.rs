@@ -41,22 +41,28 @@ macro_rules! component {
 
 mod button;
 mod card;
+mod dialog;
 mod dropdown;
 mod menu;
+mod notice;
 mod popup;
 mod progress;
 mod slider;
+mod status;
 mod tabs;
 mod text_input;
 mod toggle;
 
 pub use button::{Button, ButtonKind};
 pub use card::Card;
+pub use dialog::{Answer, Dialog};
 pub use dropdown::Dropdown;
 pub use menu::{Menu, MenuBar, MenuItem};
+pub use notice::{notify, show_notices};
 pub use popup::tooltip;
 pub use progress::Progress;
 pub use slider::Slider;
+pub use status::Status;
 pub use tabs::Tabs;
 pub use text_input::TextInput;
 pub use toggle::{Checkbox, Radio, Switch};

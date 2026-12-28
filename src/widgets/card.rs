@@ -1,6 +1,6 @@
 //! A box around other components.
 
-use crate::theme::Overrides;
+use crate::theme::{Body, Overrides};
 use egui::{Frame, Margin, RichText, Shape, Ui};
 
 /// A box with an optional title. A theme set on the card also applies to what is inside.
@@ -39,7 +39,7 @@ impl Card {
                 }
                 contents(ui)
             });
-            ui.painter().set(slot, t.card(out.response.rect, false));
+            ui.painter().set(slot, t.card(out.response.rect, Body::Card));
             out.inner
         })
     }

@@ -7,6 +7,16 @@ fn round(corner: f32) -> CornerRadius {
     CornerRadius::same(corner.clamp(0.0, 255.0) as u8)
 }
 
+/// What a surface that holds others is.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Body {
+    Card,
+    /// A list floating above the rest.
+    List,
+    /// In front of the window.
+    Dialog,
+}
+
 impl Theme {
     /// Makes egui's own widgets follow the theme.
     pub(crate) fn apply(&self, s: &mut egui::Style) {
@@ -51,6 +61,8 @@ impl Theme {
         s.spacing.item_spacing = vec2(self.gap(), self.gap());
         s.spacing.button_padding = self.padding();
         s.spacing.interact_size.y = self.control_height();
+        // Scroll bars get room of their own when there is something to scroll, rather than cover what is at the edge.
+        s.spacing.scroll.floating_allocated_width = s.spacing.scroll.bar_width + s.spacing.scroll.bar_inner_margin;
         let (text, mono, size) = (&self.fonts.text, &self.fonts.mono, self.text_size);
         s.text_styles = [
             (TextStyle::Small, FontId::new(size * 0.85, text.clone())),
@@ -123,19 +135,27 @@ impl Theme {
         face
     }
 
-    /// A card, or a list floating above the rest.
-    pub(crate) fn card(&self, rect: Rect, floating: bool) -> Shape {
+    /// The body of a surface that holds others.
+    pub(crate) fn card(&self, rect: Rect, body: Body) -> Shape {
         let (p, s) = (&self.palette, &self.style);
         let corner = s.corner * 1.5;
         let mut out = Vec::new();
-        let blur = if floating { s.shadow.max(8) } else { s.shadow };
+        let blur = match body {
+            Body::Card => s.shadow,
+            Body::List => s.shadow.max(8),
+            Body::Dialog => s.shadow.max(24),
+        };
         if blur > 0 {
             let color = Color32::from_black_alpha(if p.dark { 90 } else { 38 });
             let shadow = egui::Shadow { offset: [0, (blur / 4) as i8], blur, spread: 0, color };
             out.push(shadow.as_shape(rect, round(corner)).into());
         }
         // A list can lie on a card, so it is lighter and outlined in every style.
-        let (fill, border) = if floating { (p.raised, s.border.max(1.0)) } else { (self.card_fill(), s.border) };
+        let (fill, border) = match body {
+            Body::Card => (self.card_fill(), s.border),
+            Body::List => (p.raised, s.border.max(1.0)),
+            Body::Dialog => (self.card_fill(), s.border.max(1.0)),
+        };
         out.push(self.surface(rect, corner, fill, Stroke::new(border, p.line)));
         if s.ornaments {
             let y = rect.top() + 1.5;

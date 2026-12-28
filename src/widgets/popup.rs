@@ -1,6 +1,6 @@
 //! What opens above the rest: lists and tooltips. egui starts them from the app's theme, so the section's is handed to them.
 
-use crate::theme::{Theme, carry, theme};
+use crate::theme::{Body, Theme, carry, theme};
 use egui::{
     Frame, Popup, PopupAnchor, Response, RichText, ScrollArea, SetOpenCommand, Shape, Tooltip, Ui, UiKind, UiStackInfo,
     containers::menu::MenuConfig,
@@ -60,7 +60,7 @@ pub(super) fn list_body<R>(ui: &mut Ui, t: &Theme, width: f32, rows: impl FnOnce
         }
         out
     });
-    ui.painter().set(slot, t.card(list.response.rect, true));
+    ui.painter().set(slot, t.card(list.response.rect, Body::List));
     list.inner
 }
 

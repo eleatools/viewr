@@ -41,7 +41,8 @@ mod widgets;
 pub use egui;
 pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Style, TabBar, Theme, install, theme, theme_scope};
 pub use widgets::{
-    Button, ButtonKind, Card, Checkbox, Dropdown, Menu, MenuBar, MenuItem, Progress, Radio, Slider, Switch, Tabs, TextInput, tooltip,
+    Answer, Button, ButtonKind, Card, Checkbox, Dialog, Dropdown, Menu, MenuBar, MenuItem, Progress, Radio, Slider, Status, Switch, Tabs,
+    TextInput, notify, show_notices, tooltip,
 };
 
 #[cfg(test)]

@@ -106,6 +106,11 @@ impl Overrides {
         })
     }
 
+    /// The theme around it with these changes.
+    pub fn on(self, around: Arc<Theme>) -> Arc<Theme> {
+        self.change(&around).map_or(around, Arc::new)
+    }
+
     /// Draws a component that holds others. When its theme differs it becomes a section, so that they find that theme.
     pub fn section<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
         let around = theme(ui);

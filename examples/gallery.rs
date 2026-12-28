@@ -4,9 +4,16 @@
 
 use eframe::egui::{self, Color32, Ui};
 use viewr::{
-    Button, Card, Checkbox, Density, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Palette, Progress, Radio, Slider, Style, Switch,
-    Tabs, TextInput, Theme, install, theme, theme_scope,
+    Answer, Button, Card, Checkbox, Density, Dialog, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Palette, Progress, Radio, Slider,
+    Status, Style, Switch, Tabs, TextInput, Theme, install, notify, show_notices, theme, theme_scope,
 };
+
+/// The dialog that a form has open.
+#[derive(Clone, Copy, PartialEq)]
+enum Open {
+    Rename,
+    Delete,
+}
 
 /// What a form edits. The form names no theme, so the same code is drawn in each.
 #[derive(Clone)]
@@ -21,6 +28,8 @@ struct Form {
     link: bool,
     may: &'static str,
     invite: String,
+    open: Option<Open>,
+    draft: String,
 }
 
 impl Form {
@@ -36,6 +45,8 @@ impl Form {
             link: true,
             may: "Can view",
             invite: String::new(),
+            open: None,
+            draft: String::new(),
         }
     }
 
@@ -43,15 +54,49 @@ impl Form {
         ui.horizontal(|ui| {
             Tabs::new(&mut self.page, &["General", "Sharing"], |s| s.to_string()).show(ui);
             Menu::new("More").show(ui, |ui| {
-                MenuItem::new("Rename…").shortcut("F2").show(ui);
-                MenuItem::new("Duplicate").shortcut("Ctrl+D").show(ui);
+                if MenuItem::new("Rename…").show(ui).clicked() {
+                    (self.open, self.draft) = (Some(Open::Rename), self.name.clone());
+                }
+                if MenuItem::new("Duplicate").show(ui).clicked() {
+                    notify(ui.ctx(), Status::Info, "This is a gallery, so there is nothing to duplicate");
+                }
                 ui.separator();
-                MenuItem::new("Delete").danger().show(ui);
+                if MenuItem::new("Delete…").danger().show(ui).clicked() {
+                    self.open = Some(Open::Delete);
+                }
             });
         });
         match self.page {
             "General" => self.general(ui),
             _ => self.sharing(ui),
+        }
+        self.dialogs(ui);
+    }
+
+    /// Drawn here, so that they have the theme of the form's card.
+    fn dialogs(&mut self, ui: &mut Ui) {
+        let answer = match self.open {
+            None => return,
+            Some(Open::Rename) => {
+                let dialog = Dialog::new("Rename the project").accept("Rename").cancel("Cancel").ready(!self.draft.trim().is_empty());
+                dialog.show_with(ui, |ui| {
+                    TextInput::new(&mut self.draft).hint("Project name").autofocus().show(ui);
+                })
+            }
+            Some(Open::Delete) => {
+                let dialog = Dialog::new("Delete the project?").status(Status::Warn).text("Its history and its shared links go with it.");
+                dialog.accept("Delete").danger().cancel("Cancel").other("Archive").show(ui)
+            }
+        };
+        let Some(answer) = answer else { return };
+        match (self.open.take(), answer) {
+            (_, Answer::Cancel) => {}
+            (Some(Open::Rename), _) => self.name = self.draft.trim().to_owned(),
+            (_, Answer::Other) => notify(ui.ctx(), Status::Ok, "Archived"),
+            (_, Answer::Accept) => {
+                *self = Self::new();
+                notify(ui.ctx(), Status::Ok, "Deleted");
+            }
         }
     }
 
@@ -82,12 +127,19 @@ impl Form {
         Slider::new(&mut self.amount, 0.0..=1.0).show(ui);
         Progress::new(self.amount).show(ui);
         ui.horizontal(|ui| {
-            Button::new("Save").primary().show(ui);
+            if Button::new("Save").primary().show(ui).clicked() {
+                match self.name.trim() {
+                    "" => notify(ui.ctx(), Status::Warn, "The project has no name yet"),
+                    name => notify(ui.ctx(), Status::Ok, format!("{name} is saved")),
+                }
+            }
             Button::new("Preview").show(ui);
             Button::new("Skip").quiet().show(ui);
         });
         ui.horizontal(|ui| {
-            Button::new("Delete").danger().show(ui);
+            if Button::new("Delete…").danger().show(ui).clicked() {
+                self.open = Some(Open::Delete);
+            }
             ui.add_enabled(false, Button::new("Disabled").tooltip("Save the project first"));
         });
     }
@@ -98,6 +150,7 @@ struct Gallery {
     styles: Vec<Style>,
     forms: Vec<Form>,
     email: String,
+    failed: bool,
 }
 
 impl Gallery {
@@ -114,6 +167,7 @@ impl Gallery {
             styles: Style::ALL.into_iter().chain([terminal]).collect(),
             forms: vec![Form::new(); 8],
             email: "someone at example.com".into(),
+            failed: false,
         }
     }
 
@@ -124,7 +178,7 @@ impl Gallery {
                     self.forms.fill(Form::new());
                 }
                 ui.separator();
-                if MenuItem::new("Quit").show(ui).clicked() {
+                if MenuItem::new("Quit").shortcut("Ctrl+Q").show(ui).clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
@@ -150,6 +204,9 @@ impl Gallery {
     fn settings(&mut self, ui: &mut Ui) {
         let before = self.theme.clone();
         self.menus(ui);
+        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Q)) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         ui.horizontal(|ui| {
             ui.label("Style");
             Dropdown::new(&mut self.theme.style, &self.styles, |s| s.name.to_string()).width(150.0).show(ui);
@@ -191,7 +248,19 @@ impl Gallery {
                         Button::new(style.name.clone()).style(style.clone()).show(ui);
                     }
                 });
-                Button::new("Publish").primary().accent(Color32::from_rgb(76, 195, 138)).show(ui);
+                if Button::new("Publish").primary().accent(Color32::from_rgb(76, 195, 138)).show(ui).clicked() {
+                    self.failed = true;
+                }
+                if self.failed {
+                    let report = "POST /projects/12/publish\n504 Gateway Timeout\nafter 3 attempts in 30.2 s";
+                    let dialog = Dialog::new("The project is not published").status(Status::Error).text("The server did not answer.");
+                    if let Some(answer) = dialog.detail(report).accept("Try again").cancel("Close").show(ui) {
+                        self.failed = false;
+                        if answer == Answer::Accept {
+                            notify(ui.ctx(), Status::Error, "Still no answer from the server");
+                        }
+                    }
+                }
                 let problem = (!self.email.contains('@')).then_some("An address has an @ in it");
                 TextInput::new(&mut self.email).hint("E-mail").error(problem).show(ui);
             });
@@ -220,11 +289,12 @@ impl eframe::App for Gallery {
             ui.set_min_size(ui.available_size());
             egui::ScrollArea::vertical().show(ui, |ui| self.contents(ui));
         });
+        show_notices(ui);
     }
 }
 
 fn main() -> eframe::Result {
-    let viewport = egui::ViewportBuilder::default().with_inner_size([1180.0, 1080.0]);
+    let viewport = egui::ViewportBuilder::default().with_inner_size([1180.0, 860.0]);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
         "viewr gallery",

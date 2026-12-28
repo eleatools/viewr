@@ -16,6 +16,7 @@ pub struct TextInput<'a> {
     hint: String,
     error: Option<String>,
     password: bool,
+    autofocus: bool,
     width: Option<f32>,
     pub(super) over: Overrides,
 }
@@ -25,7 +26,7 @@ component!(['a] TextInput<'a>);
 impl<'a> TextInput<'a> {
     /// A field that edits this text.
     pub fn new(value: &'a mut String) -> Self {
-        Self { value, hint: String::new(), error: None, password: false, width: None, over: Overrides::default() }
+        Self { value, hint: String::new(), error: None, password: false, autofocus: false, width: None, over: Overrides::default() }
     }
     /// The text shown while the field is empty.
     pub fn hint(mut self, hint: impl Into<String>) -> Self {
@@ -42,6 +43,11 @@ impl<'a> TextInput<'a> {
         self.password = true;
         self
     }
+    /// Gives the field the keyboard when it appears, such as in a dialog that opens.
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
+        self
+    }
     /// The width in points. Without it, the field takes the width there is.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
@@ -50,7 +56,7 @@ impl<'a> TextInput<'a> {
 
     /// Draws the field. The response is `changed` when the text was edited.
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Self { value, hint, error, password, width, over } = self;
+        let Self { value, hint, error, password, autofocus, width, over } = self;
         over.show(ui, |ui, t| {
             // The body is drawn behind the text once its size and whether it has the keyboard are known.
             let slot = ui.painter().add(Shape::Noop);
@@ -60,6 +66,13 @@ impl<'a> TextInput<'a> {
             let edit =
                 TextEdit::singleline(value).hint_text(hint).password(password).frame(Frame::NONE.inner_margin(pad)).desired_width(inner);
             let r = ui.add(edit);
+            if autofocus && ui.is_visible() {
+                let now = ui.ctx().cumulative_frame_nr();
+                let before = ui.data_mut(|d| d.get_temp_mut_or_default::<Option<u64>>(r.id.with("seen")).replace(now));
+                if before.is_none_or(|before| before + 1 < now) {
+                    r.request_focus();
+                }
+            }
             let edge = if error.is_some() { Some(t.palette.error) } else { r.has_focus().then_some(t.palette.accent) };
             ui.painter().set(slot, t.field(r.rect, edge));
             if let Some(error) = error {

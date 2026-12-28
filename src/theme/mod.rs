@@ -7,6 +7,7 @@ mod scope;
 mod style;
 
 pub use fonts::Fonts;
+pub(crate) use paint::Body;
 pub use palette::Palette;
 #[cfg(test)]
 pub(crate) use palette::contrast;

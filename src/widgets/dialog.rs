@@ -1,0 +1,276 @@
+//! Questions and messages that wait for an answer.
+
+use super::{Button, status::Status};
+use crate::theme::{Body, Overrides, Theme, carry, theme};
+use egui::{
+    Align, Context, Frame, Id, Key, Label, Layout, Margin, Modal, Modifiers, RichText, ScrollArea, Sense, Shape, Ui, UiKind, UiStackInfo,
+    vec2,
+};
+
+/// Space kept between a dialog and the edges of the window.
+const EDGE: f32 = 20.0;
+
+/// How a [`Dialog`] was answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    /// The main button, or Enter.
+    Accept,
+    /// The button added with [`Dialog::other`].
+    Other,
+    /// The cancel button, or Escape.
+    Cancel,
+}
+
+/// A question or a message in front of the window, which waits until it is answered. Draw it for as long as it is open:
+///
+/// ```
+/// # fn draw(ui: &mut egui::Ui, asking: &mut bool) {
+/// use viewr::{Answer, Dialog, Status};
+///
+/// if *asking {
+///     let dialog = Dialog::new("Delete the project?").status(Status::Warn).text("Its files are deleted too.");
+///     if let Some(answer) = dialog.accept("Delete").danger().cancel("Cancel").show(ui) {
+///         *asking = false;
+///         if answer == Answer::Accept { /* … */ }
+///     }
+/// }
+/// # }
+/// ```
+///
+/// Enter accepts, unless the dialog is a [`danger`](Self::danger) or a component in it is using the key. Escape cancels. A click
+/// beside the dialog does nothing, so that what was typed in it is not lost by accident.
+#[derive(Debug, Clone)]
+pub struct Dialog {
+    title: String,
+    id: Option<Id>,
+    status: Option<Status>,
+    text: String,
+    detail: String,
+    accept: String,
+    danger: bool,
+    ready: bool,
+    other: Option<String>,
+    cancel: Option<String>,
+    width: f32,
+    over: Overrides,
+}
+
+component!(container [] Dialog);
+
+/// What is remembered of a dialog while it is open.
+#[derive(Clone, Copy, Default)]
+struct State {
+    /// The frames in which it was first and last drawn.
+    opened: u64,
+    drawn: u64,
+    /// The height of its buttons.
+    foot: f32,
+    height: f32,
+}
+
+impl Dialog {
+    /// A dialog with this title and an OK button.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            id: None,
+            status: None,
+            text: String::new(),
+            detail: String::new(),
+            accept: "OK".into(),
+            danger: false,
+            ready: true,
+            other: None,
+            cancel: None,
+            width: 420.0,
+            over: Overrides::default(),
+        }
+    }
+    /// Tells this dialog from others. Without it the title does, so it is needed only for a title that changes while the dialog
+    /// is open.
+    pub fn id(mut self, id: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        self.id = Some(Id::unique(("viewr.dialog.id", id)));
+        self
+    }
+    /// Adds a symbol before the title.
+    pub fn status(mut self, status: Status) -> Self {
+        self.status = Some(status);
+        self
+    }
+    /// The message under the title.
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.text = text.into();
+        self
+    }
+    /// Long text such as an error report, in a box that scrolls and can be copied from.
+    pub fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
+    }
+    /// The text of the main button, instead of OK.
+    pub fn accept(mut self, label: impl Into<String>) -> Self {
+        self.accept = label.into();
+        self
+    }
+    /// Marks the main button as destroying something: it looks the part, and Enter does not press it.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+    /// Whether the main button can be pressed, such as only once a name is filled in.
+    pub fn ready(mut self, ready: bool) -> Self {
+        self.ready = ready;
+        self
+    }
+    /// Adds a button with a second choice, such as “Don't save”.
+    pub fn other(mut self, label: impl Into<String>) -> Self {
+        self.other = Some(label.into());
+        self
+    }
+    /// Adds a cancel button. Escape cancels without it too.
+    pub fn cancel(mut self, label: impl Into<String>) -> Self {
+        self.cancel = Some(label.into());
+        self
+    }
+    /// The width in points. A window that is narrower than this makes the dialog narrower.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// Draws the dialog, and returns the answer in the frame it is given.
+    pub fn show(self, ui: &Ui) -> Option<Answer> {
+        self.show_with(ui, |_| ())
+    }
+
+    /// Draws the dialog with components of your own under the message:
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui, name: &mut String) {
+    /// let dialog = viewr::Dialog::new("Rename").accept("Rename").cancel("Cancel").ready(!name.is_empty());
+    /// let answer = dialog.show_with(ui, |ui| {
+    ///     viewr::TextInput::new(name).autofocus().show(ui);
+    /// });
+    /// # }
+    /// ```
+    pub fn show_with(mut self, ui: &Ui, contents: impl FnOnce(&mut Ui)) -> Option<Answer> {
+        let (ctx, t) = (ui.ctx(), std::mem::take(&mut self.over).on(theme(ui)));
+        let id = self.id.unwrap_or_else(|| Id::unique(("viewr.dialog", &self.title)));
+        let now = ctx.cumulative_frame_nr();
+        let known = ctx.data(|d| d.get_temp::<State>(id)).filter(|s| s.drawn + 1 >= now);
+        if known.is_none() {
+            // What is behind gives up the keyboard.
+            ctx.memory_mut(|m| m.focused().into_iter().for_each(|focus| m.surrender_focus(focus)));
+        }
+        let mut state = known.unwrap_or(State { opened: now, foot: t.control_height() + t.gap(), ..State::default() });
+        state.drawn = now;
+
+        let info = carry(UiStackInfo::new(UiKind::Modal), &t);
+        let area = Modal::default_area(id).info(info).accessible_name(self.title.clone());
+        let shade = egui::Color32::from_black_alpha(if t.palette.dark { 130 } else { 80 });
+        let modal = Modal::new(id).area(area).frame(Frame::NONE).backdrop_color(shade).show(ctx, |ui| {
+            t.apply(ui.style_mut());
+            self.body(ui, &t, &mut state, contents)
+        });
+
+        let mut answer = modal.inner;
+        // The key that opened the dialog must not answer it as well.
+        if answer.is_none() && state.opened != now && modal.is_top_modal && !modal.any_popup_open {
+            // A field for one line has given up the keyboard by now. Whatever still has it uses Enter for itself.
+            let enter = self.ready && !self.danger && ctx.memory(|m| m.focused().is_none());
+            if pressed(ctx, Key::Escape) {
+                answer = Some(Answer::Cancel);
+            } else if enter && pressed(ctx, Key::Enter) {
+                answer = Some(Answer::Accept);
+            }
+        }
+        let height = modal.response.rect.height();
+        if state.height != height {
+            // egui places it in the middle by the height it had the frame before.
+            state.height = height;
+            ctx.request_repaint();
+        }
+        ctx.data_mut(|d| d.insert_temp(id, state));
+        answer
+    }
+
+    fn body(&self, ui: &mut Ui, t: &Theme, state: &mut State, contents: impl FnOnce(&mut Ui)) -> Option<Answer> {
+        let window = ui.ctx().content_rect().size();
+        let margin = (t.card_padding() + 4.0).clamp(0.0, 127.0);
+        let slot = ui.painter().add(Shape::Noop);
+        let out = Frame::NONE.inner_margin(Margin::same(margin as i8)).show(ui, |ui| {
+            ui.set_width(self.width.min(window.x - 2.0 * (EDGE + margin)).max(40.0));
+            // Not the height it had before, so that it can grow.
+            ui.set_max_height(window.y);
+            self.heading(ui, t);
+            // The middle scrolls, so that the buttons can be reached in a small window.
+            let room = window.y - 2.0 * (EDGE + margin) - ui.min_rect().height() - state.foot;
+            ScrollArea::vertical().max_height(room.max(40.0)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if !self.text.is_empty() {
+                    ui.add(Label::new(&self.text).wrap());
+                }
+                if !self.detail.is_empty() {
+                    self.report(ui, t);
+                }
+                contents(ui);
+            });
+            let above = ui.min_rect().height();
+            ui.add_space(t.gap());
+            let answer = self.buttons(ui, t);
+            state.foot = ui.min_rect().height() - above + t.gap();
+            answer
+        });
+        ui.painter().set(slot, t.card(out.response.rect, Body::Dialog));
+        out.inner
+    }
+
+    fn heading(&self, ui: &mut Ui, t: &Theme) {
+        let title = RichText::new(&self.title).heading();
+        ui.horizontal_top(|ui| {
+            if let Some(status) = self.status {
+                let line = ui.text_style_height(&egui::TextStyle::Heading);
+                let (rect, _) = ui.allocate_exact_size(vec2(line, line), Sense::hover());
+                ui.painter().add(status.symbol(rect.center(), t.text_size * 1.3, status.color(t)));
+            }
+            ui.add(Label::new(title).wrap());
+        });
+    }
+
+    fn report(&self, ui: &mut Ui, t: &Theme) {
+        let slot = ui.painter().add(Shape::Noop);
+        let shown = Frame::NONE.inner_margin(8).show(ui, |ui| {
+            ScrollArea::vertical().id_salt("detail").max_height(140.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.add(Label::new(RichText::new(&self.detail).monospace()).wrap());
+            });
+        });
+        ui.painter().set(slot, t.field(shown.response.rect, None));
+    }
+
+    fn buttons(&self, ui: &mut Ui, t: &Theme) -> Option<Answer> {
+        let mut answer = None;
+        let row = vec2(ui.available_width(), t.control_height());
+        // From the right, and on to another line when there is no room.
+        ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center).with_main_wrap(true), |ui| {
+            let accept = Button::new(&self.accept);
+            let accept = if self.danger { accept.danger() } else { accept.primary() };
+            if ui.add_enabled(self.ready, accept).clicked() {
+                answer = Some(Answer::Accept);
+            }
+            for (label, what) in [(&self.cancel, Answer::Cancel), (&self.other, Answer::Other)] {
+                if let Some(label) = label
+                    && Button::new(label).show(ui).clicked()
+                {
+                    answer = Some(what);
+                }
+            }
+        });
+        answer
+    }
+}
+
+/// Whether a key was pressed, which nothing else sees after this.
+fn pressed(ctx: &Context, key: Key) -> bool {
+    ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key))
+}
