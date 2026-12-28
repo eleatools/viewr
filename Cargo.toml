@@ -12,7 +12,7 @@ publish = false
 
 [features]
 default = ["fonts"]
-# Bundles IBM Plex Sans and Mono and Atkinson Hyperlegible (0.8 MB). Without it, `Fonts::EGUI` or fonts of your own are used.
+# Bundles IBM Plex Sans and Mono and Atkinson Hyperlegible and its Mono (0.8 MB). Without it, `Fonts::EGUI` or fonts of your own are used.
 fonts = []
 
 [dependencies]

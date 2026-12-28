@@ -71,10 +71,10 @@ impl Fonts {
     pub fn plex() -> Self {
         Self::new("IBM Plex", FontFamily::Name(PLEX.into()), FontFamily::Name(PLEX_MONO.into()))
     }
-    /// Atkinson Hyperlegible, whose letters are drawn to be told apart by readers with low vision, and IBM Plex Mono.
+    /// Atkinson Hyperlegible, whose letters are drawn to be told apart by readers with low vision, and its Mono.
     #[cfg(feature = "fonts")]
     pub fn atkinson() -> Self {
-        Self::new("Atkinson Hyperlegible", FontFamily::Name(ATKINSON.into()), FontFamily::Name(PLEX_MONO.into()))
+        Self::new("Atkinson Hyperlegible", FontFamily::Name(ATKINSON.into()), FontFamily::Name(ATKINSON_MONO.into()))
     }
 }
 
@@ -84,6 +84,8 @@ const PLEX: &str = "viewr-plex";
 const PLEX_MONO: &str = "viewr-plex-mono";
 #[cfg(feature = "fonts")]
 const ATKINSON: &str = "viewr-atkinson";
+#[cfg(feature = "fonts")]
+const ATKINSON_MONO: &str = "viewr-atkinson-mono";
 
 /// The weight of ordinary text, in a font that has several. Some start from their thinnest.
 const REGULAR: f32 = 400.0;
@@ -95,6 +97,7 @@ pub(super) fn add(ctx: &Context) {
         (PLEX, &include_bytes!("../../assets/fonts/PlexSans.ttf")[..]),
         (PLEX_MONO, include_bytes!("../../assets/fonts/PlexMono.ttf")),
         (ATKINSON, include_bytes!("../../assets/fonts/AtkinsonHyperlegible.ttf")),
+        (ATKINSON_MONO, include_bytes!("../../assets/fonts/AtkinsonHyperlegibleMono.ttf")),
     ] {
         give(ctx, name, Cow::Borrowed(font));
     }
