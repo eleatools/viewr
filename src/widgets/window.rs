@@ -70,6 +70,7 @@ pub(super) enum Side {
 /// # }
 /// ```
 #[derive(Debug, Clone, Default)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct StatusBar {
     over: Overrides,
 }
@@ -141,6 +142,7 @@ pub(super) fn free(ctx: &Context) -> Rect {
 /// # }
 /// ```
 #[derive(Debug)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Sidebar<'a> {
     id: Id,
     side: Side,
@@ -221,6 +223,7 @@ fn padded<R>(ui: &mut Ui, t: &Theme, contents: impl FnOnce(&mut Ui) -> R) -> R {
 /// # }
 /// ```
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Page {
     scrolls: bool,
     over: Overrides,

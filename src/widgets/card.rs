@@ -11,6 +11,7 @@ use egui::{Frame, RichText, Shape, Ui};
 /// # }
 /// ```
 #[derive(Debug, Clone, Default)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Card {
     title: String,
     pub(super) over: Overrides,

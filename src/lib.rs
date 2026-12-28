@@ -18,8 +18,8 @@
 //! # Themes
 //!
 //! A [`Theme`] is a [`Style`] (shapes, spacing, how each component is drawn), a [`Palette`] (colours), a [`Density`]
-//! (how much room things take), [`Fonts`] and [`Sizes`] (how wide or high components are unless told). Each can be replaced without touching the others, so every style works with every
-//! palette.
+//! (how much room things take), [`Fonts`] and [`Sizes`] (how wide or high components are unless told). Each can be replaced
+//! without touching the others, so every style works with every palette.
 //!
 //! A component uses the nearest theme:
 //!

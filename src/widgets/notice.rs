@@ -86,7 +86,8 @@ impl Queue {
 /// ```
 ///
 /// It can be called from anywhere, also from another thread with a clone of the context.
-/// At most four are shown, and the oldest makes room; [`Notices`] can change this, how long they stay and where they are. Use a [`Dialog`](crate::Dialog) for what must not be missed.
+/// At most four are shown, and the oldest makes room; [`Notices`] can change this, how long they stay and where they are. Use a
+/// [`Dialog`](crate::Dialog) for what must not be missed.
 pub fn notify(ctx: &Context, status: Status, text: impl Into<String>) {
     let (text, window) = (text.into(), ctx.viewport_id());
     Queue::change(ctx, |n| {
@@ -128,6 +129,7 @@ pub fn show_notices(ui: &Ui) {
 ///
 /// Their width is in the [`Sizes`](crate::Sizes) of the theme.
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Notices {
     most: usize,
     corner: Align2,

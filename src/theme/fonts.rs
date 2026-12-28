@@ -44,8 +44,7 @@ impl Fonts {
     /// The fonts egui is set up with.
     pub const EGUI: Self = Self { name: Cow::Borrowed("egui"), text: FontFamily::Proportional, mono: FontFamily::Monospace };
 
-    /// Families that egui has been given already. egui stops the program when one it was not given is drawn, so
-    /// [`load`](Self::load) is the safer way.
+    /// Families that egui has been given already. Text in one it was not given falls back to other fonts, or shows as boxes.
     pub fn new(name: impl Into<Cow<'static, str>>, text: FontFamily, mono: FontFamily) -> Self {
         Self { name: name.into(), text, mono }
     }

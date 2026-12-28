@@ -79,6 +79,8 @@ pub enum Rows {
 ///     s.field = Field::Boxed;
 /// });
 /// ```
+///
+/// A number that is not one, or is below 0, counts as that of [`Style::SOFT`].
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Style {

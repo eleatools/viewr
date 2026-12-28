@@ -1,6 +1,6 @@
 //! A value picked along a line.
 
-use crate::theme::{Overrides, THICK, mix};
+use crate::theme::{Overrides, THICK, mix, usable};
 use egui::{EventFilter, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, Vec2, WidgetInfo, emath::Numeric, pos2, vec2};
 use std::ops::RangeInclusive;
 
@@ -11,6 +11,8 @@ use std::ops::RangeInclusive;
 /// viewr::Slider::new(volume, 0.0..=1.0).step(0.05).show(ui);
 /// # }
 /// ```
+#[derive(Debug)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Slider<'a, N> {
     value: &'a mut N,
     range: RangeInclusive<N>,
@@ -52,7 +54,7 @@ impl<'a, N: Numeric> Slider<'a, N> {
     }
     /// The width in points. Without it, the slider takes the width there is.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        self.width = usable(width);
         self
     }
 
@@ -62,7 +64,7 @@ impl<'a, N: Numeric> Slider<'a, N> {
         let Self { value, range, step, width, over } = self;
         let step = step.or(N::INTEGRAL.then_some(1.0));
         let (low, high) = (range.start().to_f64(), range.end().to_f64());
-        let usable = low.is_finite() && high.is_finite() && low < high;
+        let sound = low.is_finite() && high.is_finite() && low < high;
         over.show(ui, |ui, t| {
             let grip = t.size(|s| s.handle);
             let width = width.unwrap_or_else(|| ui.available_width()).max(2.0 * grip);
@@ -70,7 +72,7 @@ impl<'a, N: Numeric> Slider<'a, N> {
             let (left, length) = (rect.left() + grip / 2.0, width - grip);
             let before = value.to_f64();
             let mut now = before;
-            if usable {
+            if sound {
                 if let Some(at) = r.interact_pointer_pos() {
                     let part = f64::from(((at.x - left) / length).clamp(0.0, 1.0));
                     now = settle(low + part * (high - low), low, high, step);
@@ -86,14 +88,14 @@ impl<'a, N: Numeric> Slider<'a, N> {
                     }
                 }
             }
-            if now != before && usable && now.is_finite() {
+            if now != before && sound && now.is_finite() {
                 *value = N::from_f64(now);
                 r.mark_changed();
             }
             r.widget_info(|| WidgetInfo::slider(ui.is_enabled(), value.to_f64(), ""));
 
             if ui.is_rect_visible(rect) {
-                let part = if usable && now.is_finite() { ((now - low) / (high - low)).clamp(0.0, 1.0) as f32 } else { 0.0 };
+                let part = if sound && now.is_finite() { ((now - low) / (high - low)).clamp(0.0, 1.0) as f32 } else { 0.0 };
                 let (p, y, x) = (&t.palette, rect.center().y, left + part * length);
                 let half = t.scaled(TRACK);
                 let round = t.style.corner.min(half);

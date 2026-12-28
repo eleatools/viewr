@@ -3,13 +3,14 @@
 use super::{
     Menu,
     marks::{ARROW_ROOM, arrow},
+    one_line,
 };
 use crate::theme::{HAIRLINE, Overrides, Rows, THICK, Theme, mix, usable};
 use egui::{
-    Align, Color32, CursorIcon, EventFilter, Galley, Id, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke,
-    Ui, UiBuilder, UiKind, Vec2, WidgetInfo, pos2, text::LayoutJob, vec2,
+    Align, Color32, CursorIcon, EventFilter, Id, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui,
+    UiBuilder, UiKind, Vec2, WidgetInfo, pos2, vec2,
 };
-use std::{cmp::Ordering, sync::Arc};
+use std::cmp::Ordering;
 
 /// The narrowest a column can be dragged, unless its own width is less.
 const NARROWEST: f32 = 40.0;
@@ -116,6 +117,8 @@ pub struct TableResponse {
 ///
 /// The edge of a heading can be dragged to make its column wider, and double-clicked to undo that. When rows can be selected, the
 /// arrow keys, Page Up, Page Down, Home and End move the selection.
+#[derive(Debug)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Table<'a> {
     columns: &'a [Column],
     id: Option<Id>,
@@ -153,7 +156,7 @@ impl<'a> Table<'a> {
     /// The most height it takes, headings included. More rows than fit are scrolled. Without it, that is the height there
     /// is, or that of all its rows inside something that scrolls already.
     pub fn height(mut self, height: f32) -> Self {
-        self.height = Some(height);
+        self.height = usable(height);
         self
     }
     /// What to say when there are no rows.
@@ -324,7 +327,7 @@ impl<'a> Table<'a> {
 
             let pad = pad(t);
             let room = if order.is_some() { t.scaled(ARROW_ROOM) } else { 0.0 };
-            let text = line(ui, t.caption(&column.title), t.caption_font(), color, rect.width() - 2.0 * pad - room);
+            let text = one_line(ui, t.caption(&column.title), t.caption_font(), color, rect.width() - 2.0 * pad - room);
             let (size, y) = (text.size(), rect.center().y);
             let start = if column.right { to - pad - size.x } else { from + pad };
             painter.galley(pos2(start, y - size.y / 2.0), text, color);
@@ -389,7 +392,7 @@ fn back(ui: &Ui, t: &Theme, rect: Rect, index: usize, chosen: bool, lit: bool, f
         _ => {}
     }
     if chosen || lit {
-        let fill = if chosen { t.highlight(p.accent) } else { p.text.gamma_multiply(LIT * t.hover()) };
+        let fill = if chosen { t.highlight(p.accent) } else { p.text.gamma_multiply(LIT * t.style.hover) };
         let edge = if focus { t.ring() } else { Stroke::NONE };
         painter.add(t.surface(rect.shrink2(vec2(0.0, 1.0)), t.style.corner, fill, edge));
     }
@@ -398,15 +401,6 @@ fn back(ui: &Ui, t: &Theme, rect: Rect, index: usize, chosen: bool, lit: bool, f
 /// Space between the edge of a cell and its contents.
 fn pad(t: &Theme) -> f32 {
     t.padding().x.min(t.scaled(PAD))
-}
-
-/// Text on one line, with an ellipsis when it does not fit.
-fn line(ui: &Ui, text: String, font: egui::FontId, color: Color32, width: f32) -> Arc<Galley> {
-    let mut job = LayoutJob::simple_singleline(text, font, color);
-    job.wrap.max_width = width.max(0.0);
-    job.wrap.max_rows = 1;
-    job.wrap.break_anywhere = true;
-    ui.painter().layout_job(job)
 }
 
 /// A row of a [`Table`] that is being drawn. Each call to [`text`](Self::text) or [`cell`](Self::cell) fills the next column.
@@ -439,7 +433,7 @@ impl TableRow<'_> {
         let text = text.into();
         self.name.get_or_insert_with(|| text.clone());
         let color = self.t.palette.text;
-        let text = line(self.ui, text, self.t.text_font(), color, rect.width());
+        let text = one_line(self.ui, text, self.t.text_font(), color, rect.width());
         let x = if right { rect.right() - text.size().x } else { rect.left() };
         let painter = self.ui.painter().with_clip_rect(rect.intersect(self.ui.clip_rect()));
         painter.galley(pos2(x, rect.center().y - text.size().y / 2.0), text, color);

@@ -1,6 +1,6 @@
 //! The shapes components share, and egui's own widgets in the theme's colours.
 
-use super::{Field, Style, Theme, mix, usable};
+use super::{Field, Theme, mix};
 use egui::{Color32, CornerRadius, FontId, Id, Margin, Painter, Rect, Shape, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2};
 
 /// The thinnest line, and one that is to stand out.
@@ -86,7 +86,7 @@ impl Theme {
         v.selection.bg_fill = p.selection;
         v.selection.stroke = Stroke::new(HAIRLINE, p.text);
         v.slider_trailing_fill = true;
-        let hover = mix(p.raised, p.accent, EGUI_HOVER * self.hover());
+        let hover = mix(p.raised, p.accent, EGUI_HOVER * self.style.hover);
         let w = &mut v.widgets;
         for (w, fill, edge) in [
             (&mut w.noninteractive, p.panel, p.line),
@@ -245,34 +245,27 @@ impl Theme {
 
     /// A shadow with this blur, `dark` being how dark it is up to 255.
     pub(crate) fn shadow(&self, blur: u8, dark: f32) -> egui::Shadow {
-        let color = Color32::from_black_alpha((dark * usable(self.style.shadow_strength).unwrap_or(1.0)).round() as u8);
+        let color = Color32::from_black_alpha((dark * self.style.shadow_strength).round() as u8);
         egui::Shadow { offset: [0, (blur / 4) as i8], blur, spread: 0, color }
     }
 
     /// The line around what has the keyboard.
     pub(crate) fn ring(&self) -> Stroke {
-        Stroke::new(usable(self.style.focus).unwrap_or(THICK), self.palette.accent)
+        Stroke::new(self.style.focus, self.palette.accent)
     }
 
     /// Behind a row that is chosen or under the pointer, in the accent or another colour.
     pub(crate) fn highlight(&self, color: Color32) -> Color32 {
-        color.gamma_multiply(self.strength())
+        color.gamma_multiply(self.style.highlight)
     }
     /// The same, less strong.
     pub(crate) fn faint(&self, color: Color32) -> Color32 {
-        color.gamma_multiply(self.strength() * FAINT)
-    }
-    fn strength(&self) -> f32 {
-        usable(self.style.highlight).unwrap_or(Style::SOFT.highlight).min(1.0)
+        color.gamma_multiply(self.style.highlight * FAINT)
     }
 
-    /// How strongly components light up under the pointer.
-    pub(crate) fn hover(&self) -> f32 {
-        usable(self.style.hover).unwrap_or(1.0)
-    }
-    /// The same on the way there and back, `over` being whether the pointer is over this one.
+    /// How strongly a component is lit, on the way there and back, `over` being whether the pointer is over it.
     pub(crate) fn lit(&self, ui: &Ui, id: Id, over: bool) -> f32 {
-        ui.ctx().animate_bool(id, over) * self.hover()
+        ui.ctx().animate_bool(id, over) * self.style.hover
     }
 
     /// Marks the component that has the keyboard.

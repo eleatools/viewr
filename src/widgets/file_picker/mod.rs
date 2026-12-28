@@ -1,5 +1,10 @@
 //! Choosing files and folders. It gives their paths and leaves reading and writing to the app, apart from adding a folder.
 
+mod files;
+mod words;
+
+pub use words::PickerWords;
+
 use super::{
     Button, Checkbox, Column, Dialog, Dropdown, Sort, Status, Table, TextInput,
     dialog::Answer,
@@ -7,15 +12,17 @@ use super::{
     menu,
 };
 use crate::theme::{Overrides, Theme, theme, usable};
-use egui::{Align, Color32, Context, Key, Layout, Modifiers, Role, ScrollArea, Ui, Vec2, vec2};
+use egui::{Align, Context, Key, Layout, Modifiers, Role, ScrollArea, Ui, Vec2, vec2};
+use files::{Entry, Place, later, places, read, usable_name};
 use std::{
     collections::BTreeSet,
     ffi::OsString,
     fmt, io,
     path::{Path, PathBuf},
-    sync::mpsc::{Receiver, channel},
+    sync::mpsc::Receiver,
     time::SystemTime,
 };
+use words::{ago, length};
 
 /// The width of the whole and the height of the list.
 const SIZE: Vec2 = vec2(760.0, 340.0);
@@ -33,84 +40,6 @@ const CHANGED: f32 = 100.0;
 /// The least room for the list in which it has the column with sizes, and the one with changes too.
 const WITH_SIZE: f32 = 260.0;
 const WITH_CHANGED: f32 = 380.0;
-
-/// What a [`FilePicker`] says. Change it for an app in another language:
-///
-/// ```
-/// let picker = viewr::FilePicker::open().words(|w| {
-///     w.open = "Ouvrir".into();
-///     w.cancel = "Annuler".into();
-/// });
-/// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-#[allow(missing_docs)]
-pub struct PickerWords {
-    pub open: String,
-    pub choose: String,
-    pub save: String,
-    pub cancel: String,
-    pub up: String,
-    pub home: String,
-    pub computer: String,
-    pub search: String,
-    pub hidden: String,
-    pub new_folder: String,
-    pub create: String,
-    pub folder_name: String,
-    pub file_name: String,
-    pub name: String,
-    pub size: String,
-    pub changed: String,
-    pub reading: String,
-    pub empty: String,
-    /// Under a name that cannot be given to a file or a folder.
-    pub bad_name: String,
-    pub replace: String,
-    pub replace_title: String,
-    /// `{}` stands for the name of the file.
-    pub replace_text: String,
-    /// How long ago a file was changed: less than a minute, and otherwise with `{}` in place of the number.
-    pub now: String,
-    pub minutes: String,
-    pub hours: String,
-    pub days: String,
-    pub years: String,
-}
-
-impl Default for PickerWords {
-    fn default() -> Self {
-        Self {
-            open: "Open".into(),
-            choose: "Choose".into(),
-            save: "Save".into(),
-            cancel: "Cancel".into(),
-            up: "Up".into(),
-            home: "Home".into(),
-            computer: "Computer".into(),
-            search: "Search here".into(),
-            hidden: "Hidden files".into(),
-            new_folder: "New folder".into(),
-            create: "Create".into(),
-            folder_name: "Folder name".into(),
-            file_name: "File name".into(),
-            name: "Name".into(),
-            size: "Size".into(),
-            changed: "Changed".into(),
-            reading: "Reading…".into(),
-            empty: "Nothing here".into(),
-            bad_name: "This name cannot be used".into(),
-            replace: "Replace".into(),
-            replace_title: "Replace the file?".into(),
-            replace_text: "“{}” is already in this folder. What is in it now will be lost.".into(),
-            now: "Just now".into(),
-            minutes: "{} min ago".into(),
-            hours: "{} h ago".into(),
-            days: "{} d ago".into(),
-            years: "{} y ago".into(),
-        }
-    }
-}
 
 /// How a [`FilePicker`] was closed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,24 +72,6 @@ enum Mode {
     Save,
 }
 
-#[derive(Debug, Clone)]
-struct Entry {
-    name: OsString,
-    /// The name as it is shown, and as it is compared.
-    shown: String,
-    lower: String,
-    folder: bool,
-    hidden: bool,
-    size: u64,
-    changed: Option<SystemTime>,
-}
-
-#[derive(Debug, Clone)]
-struct Place {
-    name: String,
-    path: PathBuf,
-}
-
 /// Lets the user choose files or a folder, in a dialog inside the window. Needs the `file-picker` feature.
 ///
 /// It gives your app the paths and does nothing to the files: reading and writing them is up to you. The one thing it can change
@@ -188,6 +99,7 @@ struct Place {
 ///
 /// Folders are read in the background, so that a slow one does not hold up the app. It needs the files of a computer, so it
 /// does not work in a browser.
+#[must_use = "nothing is drawn without `show`"]
 pub struct FilePicker {
     mode: Mode,
     title: Option<String>,
@@ -335,13 +247,9 @@ impl FilePicker {
         if !self.started {
             self.started = true;
             self.go(ctx, self.folder.clone());
-            let (send, receive) = channel();
-            let (words, ctx) = (self.words.clone(), ctx.clone());
-            self.finding = Some(receive);
-            std::thread::spawn(move || {
-                let _ = send.send(places(&words));
-                ctx.request_repaint();
-            });
+            let words = self.words.clone();
+            // Without them there is still the path to type in.
+            self.finding = later(ctx, move || places(&words)).ok();
         }
         if let Some(found) = self.finding.as_ref().and_then(|f| f.try_recv().ok()) {
             self.places.extend(found);
@@ -487,14 +395,12 @@ impl FilePicker {
         self.ticked.clear();
         self.search.clear();
         (self.selected, self.problem) = (None, None);
-        let (send, receive) = channel();
+        let folder = self.folder.clone();
         // One that is still being read is no longer waited for.
-        self.reading = Some(receive);
-        let (folder, ctx) = (self.folder.clone(), ctx.clone());
-        std::thread::spawn(move || {
-            let _ = send.send(read(&folder));
-            ctx.request_repaint();
-        });
+        match later(ctx, move || read(&folder)) {
+            Ok(reading) => self.reading = Some(reading),
+            Err(problem) => (self.reading, self.problem) = (None, Some(problem.to_string())),
+        }
     }
 
     /// Folders come first in any order, and what is equal goes by its name.
@@ -594,9 +500,8 @@ impl FilePicker {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
             for place in &self.places {
-                let label = shortened(ui, t, &place.name, ui.available_width() - 2.0 * t.scaled(menu::PAD));
                 let here = place.path == self.folder;
-                let row = menu::Row { label: &label, open: here, role: Role::Button, ..Default::default() };
+                let row = menu::Row { label: &place.name, open: here, fits: true, role: Role::Button, ..Default::default() };
                 if menu::row(ui, t, row).clicked() {
                     to = Some(place.path.clone());
                 }
@@ -711,430 +616,10 @@ impl FilePicker {
     }
 }
 
-/// Whether a file or a folder can have this name.
-fn usable_name(name: &str) -> bool {
-    let forbidden = |c: char| std::path::is_separator(c) || c == '\0' || (cfg!(windows) && r#"<>:"|?*"#.contains(c));
-    !name.is_empty() && name != "." && name != ".." && !name.contains(forbidden) && !(cfg!(windows) && name.ends_with('.'))
-}
-
 /// Whether Enter was pressed, which the dialog does not see after this.
 fn entered(ui: &Ui) -> bool {
     ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
 }
 
-fn shortened(ui: &Ui, t: &Theme, text: &str, room: f32) -> String {
-    let width = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), t.text_font(), Color32::PLACEHOLDER).size().x;
-    if width(text) <= room {
-        return text.to_owned();
-    }
-    let mut kept: Vec<char> = text.chars().collect();
-    while kept.pop().is_some() {
-        let short: String = kept.iter().chain(&['…']).collect();
-        if width(&short) <= room {
-            return short;
-        }
-    }
-    String::new()
-}
-
-fn read(folder: &Path) -> io::Result<Vec<Entry>> {
-    let entry = |e: std::fs::DirEntry| {
-        // What a link leads to, or the link itself when that is gone.
-        let about = std::fs::metadata(e.path()).or_else(|_| e.metadata()).ok();
-        let name = e.file_name();
-        let shown = name.to_string_lossy().into_owned();
-        Entry {
-            lower: shown.to_lowercase(),
-            hidden: shown.starts_with('.') || hidden(&e),
-            shown,
-            name,
-            folder: about.as_ref().is_some_and(std::fs::Metadata::is_dir),
-            size: about.as_ref().map_or(0, std::fs::Metadata::len),
-            changed: about.and_then(|a| a.modified().ok()),
-        }
-    };
-    Ok(std::fs::read_dir(folder)?.flatten().map(entry).collect())
-}
-
-#[cfg(windows)]
-fn hidden(entry: &std::fs::DirEntry) -> bool {
-    const HIDDEN: u32 = 0x2;
-    entry.metadata().is_ok_and(|about| std::os::windows::fs::MetadataExt::file_attributes(&about) & HIDDEN != 0)
-}
-
-#[cfg(not(windows))]
-fn hidden(_: &std::fs::DirEntry) -> bool {
-    false
-}
-
-/// The user's folders and the drives.
-fn places(words: &PickerWords) -> Vec<Place> {
-    let mut places = vec![];
-    if let Some(home) = std::env::home_dir() {
-        places.push(Place { name: words.home.clone(), path: home.clone() });
-        let named = |path: PathBuf| Some(Place { name: path.file_name()?.to_string_lossy().into_owned(), path });
-        let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
-        // On Linux they have names in the user's language, which this file lists.
-        let own = match std::fs::read_to_string(config.join("user-dirs.dirs")) {
-            Ok(list) if !cfg!(any(windows, target_os = "macos")) => user_folders(&list, &home),
-            _ => ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos", "Movies"].map(|name| home.join(name)).into(),
-        };
-        places.extend(own.into_iter().filter(|path| *path != home && path.is_dir()).filter_map(named));
-    }
-    if cfg!(windows) {
-        let drives = ('A'..='Z').map(|c| format!("{c}:\\")).filter(|drive| Path::new(drive).exists());
-        places.extend(drives.map(|drive| Place { name: drive.clone(), path: drive.into() }));
-    } else {
-        places.push(Place { name: words.computer.clone(), path: "/".into() });
-        let user = std::env::var("USER").unwrap_or_default();
-        for root in [PathBuf::from("/run/media").join(&user), PathBuf::from("/media").join(&user), "/Volumes".into()] {
-            // Without a name, these would be the folders of every user.
-            if user.is_empty() && !root.starts_with("/Volumes") {
-                continue;
-            }
-            let drives = read(&root).unwrap_or_default().into_iter().filter(|e| e.folder && !e.hidden);
-            places.extend(drives.map(|e| Place { path: root.join(&e.name), name: e.shown }));
-        }
-    }
-    places
-}
-
-/// The folders in the list that Linux desktops keep, which has lines such as `XDG_MUSIC_DIR="$HOME/Musique"`.
-fn user_folders(list: &str, home: &Path) -> Vec<PathBuf> {
-    ["DESKTOP", "DOCUMENTS", "DOWNLOAD", "MUSIC", "PICTURES", "VIDEOS"]
-        .iter()
-        .filter_map(|name| {
-            let start = format!("XDG_{name}_DIR=");
-            let value = list.lines().find_map(|line| line.trim().strip_prefix(&start))?.trim_matches('"');
-            Some(match value.strip_prefix("$HOME") {
-                Some(rest) => home.join(rest.trim_start_matches('/')),
-                None => value.into(),
-            })
-        })
-        .collect()
-}
-
-/// A size in words, such as 1.2 MB.
-fn length(bytes: u64) -> String {
-    const STEP: f64 = 1000.0;
-    let (mut size, mut unit) = (bytes as f64, "B");
-    for next in ["kB", "MB", "GB", "TB"] {
-        // Not 1000.0 of one unit, but 1.0 of the next.
-        if size < STEP - 0.05 {
-            break;
-        }
-        (size, unit) = (size / STEP, next);
-    }
-    if unit == "B" { format!("{bytes} B") } else { format!("{size:.1} {unit}") }
-}
-
-/// How long ago something was. Unlike a date, it needs no time zone, which the standard library does not know.
-fn ago(words: &PickerWords, now: SystemTime, then: SystemTime) -> String {
-    const HOUR: u64 = 60;
-    const DAY: u64 = 24 * HOUR;
-    const YEAR: u64 = 365 * DAY;
-    let minutes = now.duration_since(then).map_or(0, |d| d.as_secs() / 60);
-    let (text, count) = match minutes {
-        0 => (&words.now, 0),
-        1..HOUR => (&words.minutes, minutes),
-        HOUR..DAY => (&words.hours, minutes / HOUR),
-        // Up to two years in days, as there is little between one and two.
-        DAY.. if minutes < 2 * YEAR => (&words.days, minutes / DAY),
-        _ => (&words.years, minutes / YEAR),
-    };
-    text.replace("{}", &count.to_string())
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, epaint::ClippedShape};
-    use std::{
-        fs,
-        time::{Duration, Instant},
-    };
-
-    /// A folder with files, which is removed at the end.
-    struct Folder(PathBuf);
-
-    impl Folder {
-        fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!("viewr-{name}-{}", std::process::id()));
-            fs::create_dir_all(path.join("Sub/inner")).unwrap();
-            for (name, size) in [("b.png", 10), ("A.txt", 3000), ("c.PNG", 200), (".secret", 1), ("Sub/deep.txt", 5)] {
-                fs::write(path.join(name), vec![0; size]).unwrap();
-            }
-            Self(path)
-        }
-    }
-
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    struct Run {
-        ctx: Context,
-        picker: FilePicker,
-        time: f64,
-        width: f32,
-        texts: Vec<(String, Rect)>,
-        picked: Option<Picked>,
-    }
-
-    impl Run {
-        fn new(picker: FilePicker) -> Self {
-            let ctx = Context::default();
-            crate::install(&ctx, Theme::default());
-            let mut run = Self { ctx, picker, time: 0.0, width: 900.0, texts: vec![], picked: None };
-            run.settle();
-            run
-        }
-        fn frame(&mut self, events: Vec<Event>) {
-            self.time += 0.05;
-            let screen = Rect::from_min_size(Pos2::ZERO, vec2(self.width, 700.0));
-            let input = RawInput { screen_rect: Some(screen), time: Some(self.time), events, ..Default::default() };
-            let mut out = self.ctx.clone().run_ui(input, |ui| {
-                let picked = self.picker.show(ui);
-                self.picked = self.picked.take().or(picked);
-            });
-            out.textures_delta.clear();
-            fn walk(shape: &Shape, to: &mut Vec<(String, Rect)>) {
-                match shape {
-                    Shape::Vec(all) => all.iter().for_each(|s| walk(s, to)),
-                    Shape::Text(text) => to.push((text.galley.text().to_owned(), text.visual_bounding_rect())),
-                    _ => {}
-                }
-            }
-            self.texts.clear();
-            out.shapes.iter().for_each(|ClippedShape { shape, .. }| walk(shape, &mut self.texts));
-        }
-        /// Until the folder is read and everything has its place.
-        fn settle(&mut self) {
-            let start = Instant::now();
-            loop {
-                (0..4).for_each(|_| self.frame(vec![]));
-                if self.picker.reading.is_none() && self.picker.finding.is_none() {
-                    return;
-                }
-                assert!(start.elapsed() < Duration::from_secs(20), "still reading");
-                std::thread::sleep(Duration::from_millis(2));
-            }
-        }
-        /// The last one, which is in front.
-        fn at(&self, text: &str) -> Pos2 {
-            let found = self.texts.iter().rev().find(|(t, _)| t == text);
-            found.unwrap_or_else(|| panic!("no “{text}” in {:?}", self.texts)).1.center()
-        }
-        fn click(&mut self, text: &str, times: usize) {
-            // Long enough after the one before not to be counted with it.
-            self.time += 5.0;
-            let pos = self.at(text);
-            self.frame(vec![Event::PointerMoved(pos)]);
-            for _ in 0..times {
-                let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
-                self.frame(vec![button(true), button(false)]);
-            }
-            self.settle();
-        }
-        fn write(&mut self, text: &str) {
-            self.frame(vec![Event::Text(text.into())]);
-            self.settle();
-        }
-        fn key(&mut self, key: Key) {
-            self.frame(vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
-            self.settle();
-        }
-        fn files(&self) -> Vec<&str> {
-            let names = ["b.png", "A.txt", "c.PNG", ".secret", "Sub", "deep.txt", "inner"];
-            self.texts.iter().map(|(t, _)| t.as_str()).filter(|t| names.contains(t)).collect()
-        }
-        fn paths(&mut self) -> Vec<PathBuf> {
-            self.picked.take().expect("nothing was picked").paths()
-        }
-    }
-
-    #[test]
-    fn a_file_is_found_and_chosen() {
-        let folder = Folder::new("open");
-        let mut run = Run::new(FilePicker::open().start_in(&folder.0));
-        assert_eq!(run.files(), ["Sub", "A.txt", "b.png", "c.PNG"], "folders first, without hidden files");
-        run.click("Open", 1);
-        assert_eq!(run.picked, None, "not before something is selected");
-        run.click("b.png", 1);
-        run.click("Open", 1);
-        assert_eq!(run.paths(), [folder.0.join("b.png")]);
-        run.click("Sub", 2);
-        assert_eq!(run.files(), ["inner", "deep.txt"]);
-        run.click("deep.txt", 2);
-        assert_eq!(run.paths(), [folder.0.join("Sub/deep.txt")]);
-        run.click("Up", 1);
-        assert_eq!(run.picker.folder, folder.0);
-        run.click("Hidden files", 1);
-        assert!(run.files().contains(&".secret"));
-        run.click("Size", 1);
-        assert_eq!(run.files(), ["Sub", ".secret", "b.png", "c.PNG", "A.txt"]);
-        run.click("Cancel", 1);
-        assert_eq!(run.picked, Some(Picked::Cancelled));
-    }
-
-    #[test]
-    fn typing_searches_and_enter_opens_the_first() {
-        let folder = Folder::new("search");
-        let mut run = Run::new(FilePicker::open().start_in(folder.0.join("A.txt")));
-        run.write("su");
-        assert_eq!(run.files(), ["Sub"]);
-        run.key(Key::Enter);
-        assert_eq!((run.picker.folder.clone(), run.picked.clone()), (folder.0.join("Sub"), None));
-        run.click("Search here", 1);
-        run.write("nothing like it");
-        run.key(Key::Enter);
-        assert_eq!(run.picked, None);
-        // A path can be typed too.
-        run.picker.path = folder.0.join("b.png").display().to_string();
-        let ctx = run.ctx.clone();
-        run.picker.typed(&ctx);
-        run.settle();
-        run.click("Open", 1);
-        assert_eq!(run.paths(), [folder.0.join("b.png")]);
-        run.picker.path = "no/such/folder".into();
-        run.picker.typed(&ctx);
-        run.settle();
-        assert!(run.picker.problem.is_some() && run.files().is_empty());
-        run.key(Key::Escape);
-        assert_eq!(run.picked, Some(Picked::Cancelled));
-    }
-
-    #[test]
-    fn kinds_leave_out_other_files() {
-        let folder = Folder::new("kinds");
-        let mut run = Run::new(FilePicker::open().start_in(&folder.0).kind("Images", &[".png"]).kind("All", &[]));
-        assert_eq!(run.files(), ["Sub", "b.png", "c.PNG"]);
-        run.click("Images", 1);
-        run.click("All", 1);
-        assert_eq!(run.files(), ["Sub", "A.txt", "b.png", "c.PNG"]);
-    }
-
-    #[test]
-    fn many_files_are_ticked_and_a_folder_is_chosen() {
-        let folder = Folder::new("many");
-        let mut run = Run::new(FilePicker::open_many().start_in(&folder.0));
-        for name in ["c.PNG", "A.txt"] {
-            // The tick is at the start of the row.
-            let left = run.texts.iter().find(|(t, _)| t == "Name").unwrap().1.left();
-            let pos = Pos2::new(left - 35.0, run.at(name).y);
-            run.time += 5.0;
-            let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
-            run.frame(vec![Event::PointerMoved(pos)]);
-            run.frame(vec![button(true), button(false)]);
-            run.settle();
-        }
-        run.click("Open (2)", 1);
-        assert_eq!(run.paths(), [folder.0.join("A.txt"), folder.0.join("c.PNG")]);
-
-        let mut run = Run::new(FilePicker::folder().start_in(&folder.0));
-        assert_eq!(run.files(), ["Sub"]);
-        run.click("Choose", 1);
-        assert_eq!(run.paths(), std::slice::from_ref(&folder.0), "the one it is in");
-        run.click("Sub", 1);
-        run.click("Choose", 1);
-        assert_eq!(run.paths(), [folder.0.join("Sub")]);
-    }
-
-    #[test]
-    fn saving_asks_before_it_replaces_and_never_writes() {
-        let folder = Folder::new("save");
-        let mut run = Run::new(FilePicker::save("new").start_in(&folder.0).kind("Text", &["txt"]));
-        run.key(Key::Enter);
-        assert_eq!(run.paths(), [folder.0.join("new.txt")], "with the ending of its kind");
-        assert!(!folder.0.join("new.txt").exists());
-
-        run.click("A.txt", 1);
-        assert_eq!(run.picker.name, "A.txt");
-        run.click("Save", 1);
-        assert_eq!(run.picked, None);
-        run.key(Key::Enter);
-        assert!(run.picker.replacing.is_some() && run.picked.is_none(), "Enter does not replace");
-        run.key(Key::Escape);
-        assert!(run.picker.replacing.is_none() && run.picked.is_none(), "Escape only goes back");
-        run.click("Save", 1);
-        run.click("Replace", 1);
-        assert_eq!(run.paths(), [folder.0.join("A.txt")]);
-        assert_eq!(fs::read(folder.0.join("A.txt")).unwrap().len(), 3000);
-
-        for (name, good) in
-            [("a", true), ("a.b", true), ("é ü", true), ("", false), ("  ", false), ("..", false), ("a/b", false), ("a\0", false)]
-        {
-            run.picker.name = name.into();
-            assert_eq!(run.picker.target().is_some(), good, "{name:?}");
-        }
-    }
-
-    #[test]
-    fn a_folder_is_added_and_entered() {
-        let folder = Folder::new("add");
-        let mut run = Run::new(FilePicker::save("new.txt").start_in(&folder.0));
-        run.click("New folder", 1);
-        run.write("a/b");
-        run.key(Key::Enter);
-        assert!(run.picker.adding.is_some() && run.picked.is_none());
-        run.key(Key::Escape);
-        assert!(run.picker.adding.is_none() && run.picked.is_none(), "Escape only goes back");
-
-        run.click("New folder", 1);
-        run.write("Sub");
-        run.key(Key::Enter);
-        assert!(run.picker.adding.as_ref().unwrap().problem.is_some(), "there is one already");
-        assert_eq!(run.picker.folder, folder.0);
-        run.write("way");
-        run.click("Create", 1);
-        assert_eq!((run.picker.folder.clone(), run.picker.adding.is_none()), (folder.0.join("Subway"), true));
-        assert!(folder.0.join("Subway").is_dir());
-        run.click("Save", 1);
-        assert_eq!(run.paths(), [folder.0.join("Subway/new.txt")]);
-
-        let has = |picker: FilePicker| Run::new(picker.start_in(&folder.0)).texts.iter().any(|(t, _)| t == "New folder");
-        assert!(has(FilePicker::folder()) && has(FilePicker::open().new_folder(true)));
-        assert!(!has(FilePicker::open()) && !has(FilePicker::save("a").new_folder(false)));
-    }
-
-    #[test]
-    fn words_folders_and_lengths_are_right() {
-        assert_eq!([0, 999, 1000, 999_949, 999_950, 1_500_000].map(length), ["0 B", "999 B", "1.0 kB", "999.9 kB", "1.0 MB", "1.5 MB"]);
-        let (words, now) = (PickerWords::default(), SystemTime::now());
-        let past = |minutes: u64| ago(&words, now, now - Duration::from_secs(60 * minutes));
-        assert_eq!([past(0), past(59), past(60), past(1440)], ["Just now", "59 min ago", "1 h ago", "1 d ago"]);
-        assert_eq!([past(700 * 1440), past(800 * 1440)], ["700 d ago", "2 y ago"]);
-        assert_eq!(ago(&words, now, now + Duration::from_secs(500)), "Just now", "a clock that was set back");
-        let list = "# XDG_MUSIC_DIR=\"no\"\nXDG_DESKTOP_DIR=\"$HOME/Bureau\"\nXDG_MUSIC_DIR=\"/data/Musique\"\n";
-        assert_eq!(user_folders(list, Path::new("/home/a")), [Path::new("/home/a/Bureau"), Path::new("/data/Musique")]);
-    }
-
-    #[test]
-    fn a_narrow_window_keeps_the_names_whole() {
-        let folder = Folder::new("narrow");
-        let mut run = Run::new(FilePicker::open().start_in(&folder.0));
-        let has = |run: &Run, text: &str| run.texts.iter().any(|(t, _)| t == text);
-        assert!(has(&run, "Size") && has(&run, "Changed"));
-        run.width = 540.0;
-        run.settle();
-        assert!(has(&run, "Size") && !has(&run, "Changed") && has(&run, "A.txt"));
-        run.width = 420.0;
-        run.settle();
-        assert!(!has(&run, "Size") && has(&run, "A.txt"));
-    }
-
-    #[test]
-    fn no_window_is_too_small_for_it() {
-        let folder = Folder::new("small");
-        let mut run = Run::new(FilePicker::save("x").start_in(&folder.0).kind("A", &[]).kind("B", &["b"]));
-        for size in (0..60).rev().map(|i| i as f32 * 12.0) {
-            for screen in [vec2(size, 700.0), vec2(900.0, size), vec2(size, size)] {
-                let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, screen)), ..Default::default() };
-                let mut out = run.ctx.clone().run_ui(input, |ui| _ = run.picker.show(ui));
-                out.textures_delta.clear();
-            }
-        }
-    }
-}
+mod tests;

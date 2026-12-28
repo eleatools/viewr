@@ -35,9 +35,12 @@ impl egui::Plugin for Switch {
 
 /// Sets the theme of the app, from the next frame on. Call it at start, and again whenever the theme changes, such as from
 /// your settings. It needs nothing but egui's context, so it works in any egui program.
+///
+/// egui's `set_fonts` takes away the fonts it is not given, also those of the theme. An app that uses it does so before this, or adds
+/// its font with [`Fonts::load`](crate::Fonts::load) instead.
 pub fn install(ctx: &Context, theme: Theme) {
     ctx.add_plugin(Switch);
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).wanted = Some(Arc::new(theme)));
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).wanted = Some(Arc::new(theme.sound())));
     ctx.request_repaint();
 }
 
@@ -67,7 +70,7 @@ pub fn theme(ui: &Ui) -> Arc<Theme> {
 /// The lists that viewr's components open belong to their section. A window or popup opened with egui starts from the app's
 /// theme; pass the section's on by taking `theme(ui)` outside and calling `theme_scope` with it inside.
 pub fn theme_scope<R>(ui: &mut Ui, change: impl FnOnce(Theme) -> Theme, contents: impl FnOnce(&mut Ui) -> R) -> R {
-    let t = Arc::new(change(Theme::clone(&theme(ui))));
+    let t = Arc::new(change(Theme::clone(&theme(ui))).sound());
     let info = carry(UiStackInfo::default(), &t);
     ui.scope_builder(UiBuilder::new().ui_stack_info(info), |ui| {
         t.apply(ui.style_mut());
@@ -100,10 +103,10 @@ impl Overrides {
         let mut t = t.clone();
         t.style = style.unwrap_or(t.style);
         t.palette = palette.unwrap_or(t.palette);
-        Some(match accent {
-            Some(accent) => t.accent(accent),
-            None => t,
-        })
+        if let Some(accent) = accent {
+            t = t.accent(accent);
+        }
+        Some(t.sound())
     }
 
     /// The theme around it with these changes.

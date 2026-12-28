@@ -26,6 +26,7 @@ pub enum ButtonKind {
 /// # }
 /// ```
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Button {
     label: String,
     kind: ButtonKind,
@@ -130,7 +131,7 @@ impl Button {
             r.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &label));
             if ui.is_rect_visible(rect) {
                 let hover = t.lit(ui, r.id, r.hovered());
-                let lit = if r.is_pointer_button_down_on() { PRESSED * t.hover() } else { hover };
+                let lit = if r.is_pointer_button_down_on() { PRESSED * t.style.hover } else { hover };
                 let (fill, edge, color) = colors(t, kind, lit);
                 let face = if t.style.fill == Fill::Raised && kind != ButtonKind::Quiet {
                     t.key(ui.painter(), rect, fill, r.is_pointer_button_down_on())

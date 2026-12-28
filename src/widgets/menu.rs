@@ -3,6 +3,7 @@
 use super::{
     ButtonKind, button,
     marks::{ARROW_ROOM, arrow, tick},
+    one_line,
     popup::{Opens, bare, list, list_body},
     window::{Side, docked, edge},
 };
@@ -21,7 +22,7 @@ const BAR_GAP: f32 = 2.0;
 /// Space between the arrow of a button and its padding.
 const ARROW_IN: f32 = 1.0;
 /// Places in a row, from its nearest end: its contents, the middle of a tick and the text after one, and the middle of an arrow.
-pub(super) const PAD: f32 = 8.0;
+const PAD: f32 = 8.0;
 const TICK_AT: f32 = 16.0;
 const AFTER_TICK: f32 = 30.0;
 const ARROW_AT: f32 = 13.0;
@@ -48,6 +49,7 @@ const BAR: &str = "viewr.menu_bar";
 /// # }
 /// ```
 #[derive(Debug, Clone, Default)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct MenuBar {
     docked: bool,
     pub(super) over: Overrides,
@@ -115,6 +117,7 @@ pub(super) fn bar<R>(ui: &mut Ui, t: &Theme, rect: egui::Rect, menus: impl FnOnc
 /// # }
 /// ```
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Menu {
     label: String,
     width: Option<f32>,
@@ -174,7 +177,7 @@ fn under<R>(ui: &mut Ui, t: &Arc<Theme>, label: &str, width: f32, items: impl Fn
         opens = Opens::Now;
     }
     let open = egui::Popup::is_id_open(ui.ctx(), id);
-    let lit = if open { t.hover() } else { t.lit(ui, r.id, r.hovered()) };
+    let lit = if open { t.style.hover } else { t.lit(ui, r.id, r.hovered()) };
     let (fill, edge, _) = button::colors(t, ButtonKind::Quiet, lit);
     ui.painter().add(t.surface(rect, t.style.corner, fill, edge));
     ui.painter().galley(pos2(rect.left() + pad, rect.center().y - text.size().y / 2.0), text, t.palette.text);
@@ -231,14 +234,15 @@ pub(super) struct Row<'a> {
     pub checked: Option<bool>,
     pub danger: bool,
     pub open: bool,
+    /// Whether the text is shortened to the width there is, rather than the row made as wide as its text.
+    pub fits: bool,
     pub role: Role,
 }
 
 pub(super) fn row(ui: &mut Ui, t: &Theme, row: Row<'_>) -> Response {
-    let Row { label, end, checked, danger, open, role } = row;
+    let Row { label, end, checked, danger, open, fits, role } = row;
     let p = &t.palette;
     let color = if danger { p.error } else { p.text };
-    let text = ui.painter().layout_no_wrap(label.to_owned(), t.text_font(), color);
     let keys = if let End::Keys(keys) = end { keys } else { "" };
     let keys = ui.painter().layout_no_wrap(keys.to_owned(), t.text_font(), Color32::PLACEHOLDER);
     let pad = t.scaled(PAD);
@@ -248,6 +252,8 @@ pub(super) fn row(ui: &mut Ui, t: &Theme, row: Row<'_>) -> Response {
         End::Keys(_) => t.scaled(BEFORE_KEYS) + keys.size().x + pad,
         End::Arrow => t.scaled(BEFORE_ARROW),
     };
+    let room = if fits { ui.available_width() - start - after } else { f32::INFINITY };
+    let text = one_line(ui, label.to_owned(), t.text_font(), color, room);
     let needed = start + text.size().x + after;
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width().max(needed), t.control_height()), Sense::click());
     r.widget_info(|| match checked {
@@ -275,6 +281,7 @@ pub(super) fn row(ui: &mut Ui, t: &Theme, row: Row<'_>) -> Response {
 
 /// An action in a [`Menu`].
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct MenuItem {
     label: String,
     shortcut: String,
@@ -312,7 +319,7 @@ impl MenuItem {
         over.show(ui, |ui, t| {
             let role = if checked.is_some() { Role::MenuItemCheckBox } else { Role::MenuItem };
             let end = if shortcut.is_empty() { End::Nothing } else { End::Keys(&shortcut) };
-            row(ui, t, Row { label: &label, end, checked, danger, open: false, role })
+            row(ui, t, Row { label: &label, end, checked, danger, role, ..Row::default() })
         })
     }
 }

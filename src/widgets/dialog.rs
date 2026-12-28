@@ -49,6 +49,7 @@ pub enum Answer {
 /// Enter accepts, unless the dialog is a [`danger`](Self::danger) or a component in it is using the key. Escape cancels. A click
 /// beside the dialog does nothing, so that what was typed in it is not lost by accident.
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Dialog {
     title: String,
     id: Option<Id>,

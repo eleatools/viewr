@@ -19,6 +19,7 @@ use egui::{Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 ///
 /// A row is as high as its highest cell. When there are fewer cells than would fit in a row, they share its whole width.
 #[derive(Debug, Clone, Default)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Grid {
     min_width: Option<f32>,
     max_columns: Option<usize>,
@@ -59,7 +60,7 @@ impl Grid {
             let known = ui.data(|d| d.get_temp::<usize>(id));
             let columns = columns.min(max_columns.unwrap_or(usize::MAX)).min(known.unwrap_or(usize::MAX)).max(1);
             let width = ((room + gap.x) / columns as f32 - gap.x).floor().max(0.0);
-            let area = Rect::from_min_size(ui.cursor().min, vec2(room, 0.0));
+            let area = Rect::from_min_size(ui.available_rect_before_wrap().min, vec2(room, 0.0));
             let mut grid = GridCells { ui, columns, width, gap, column: 0, count: 0, top: area.top(), area };
             let out = cells(&mut grid);
             let GridCells { ui, area, count, .. } = grid;

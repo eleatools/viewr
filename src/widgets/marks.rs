@@ -51,7 +51,10 @@ pub(super) fn boxed_tick(t: &Theme, rect: Rect, color: Color32) -> Shape {
 
 /// The mark of something that can be sent away.
 pub(super) fn cross(t: &Theme, c: Pos2, color: Color32) -> Shape {
-    let (r, line) = (t.scaled(CROSS), Stroke::new(t.scaled(CROSS_LINE), color));
+    crossed(c, t.scaled(CROSS), Stroke::new(t.scaled(CROSS_LINE), color))
+}
+
+fn crossed(c: Pos2, r: f32, line: Stroke) -> Shape {
     let one = |to: Vec2| Shape::line_segment([c - to, c + to], line);
     Shape::Vec(vec![one(vec2(r, r)), one(vec2(r, -r))])
 }
@@ -90,9 +93,8 @@ pub(super) enum WindowMark {
 
 pub(super) fn window_mark(t: &Theme, c: Pos2, mark: WindowMark, color: Color32) -> Shape {
     let (r, line) = (t.scaled(WINDOW), Stroke::new(t.scaled(WINDOW_LINE), color));
-    let segment = |a: Vec2, b: Vec2| Shape::line_segment([c + a, c + b], line);
     match mark {
-        WindowMark::Minimize => segment(vec2(-r, 0.0), vec2(r, 0.0)),
+        WindowMark::Minimize => Shape::line_segment([c - vec2(r, 0.0), c + vec2(r, 0.0)], line),
         WindowMark::Maximize => Shape::closed_line([(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| c + vec2(x, y)).to_vec(), line),
         WindowMark::Restore => {
             let d = t.scaled(WINDOW_BEHIND);
@@ -101,7 +103,7 @@ pub(super) fn window_mark(t: &Theme, c: Pos2, mark: WindowMark, color: Color32) 
             let place = |(x, y)| c + vec2(x, y);
             Shape::Vec(vec![Shape::closed_line(front.map(place).to_vec(), line), Shape::line(behind.map(place).to_vec(), line)])
         }
-        WindowMark::Close => Shape::Vec(vec![segment(vec2(-r, -r), vec2(r, r)), segment(vec2(-r, r), vec2(r, -r))]),
+        WindowMark::Close => crossed(c, r, line),
     }
 }
 

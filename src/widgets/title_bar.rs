@@ -3,12 +3,13 @@
 use super::{
     marks::{WindowMark, window_mark},
     menu::bar,
+    one_line,
     window::{Side, docked, edge},
 };
 use crate::theme::{HAIRLINE, Overrides, Theme, theme, usable};
 use egui::{
     Align, Area, Color32, Context, CursorIcon, Id, LayerId, Order, Panel, PointerButton, Pos2, Rect, ResizeDirection, Role, Sense, Stroke,
-    StrokeKind, Ui, ViewportCommand, WidgetInfo, pos2, text::LayoutJob, vec2,
+    StrokeKind, Ui, ViewportCommand, WidgetInfo, pos2, vec2,
 };
 
 /// Space above and below what is in the bar, beside it, and between the title and the rest.
@@ -62,6 +63,7 @@ pub enum WindowButton {
 /// To ask before closing, look for `ui.input(|i| i.viewport().close_requested())` and send `ViewportCommand::CancelClose`, as with
 /// the system's bar.
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct TitleBar {
     title: String,
     at: Align,
@@ -224,9 +226,7 @@ impl TitleBar {
             }
             let active = ui.input(|i| i.viewport().focused != Some(false));
             let color = if active { t.palette.text } else { t.palette.muted };
-            let mut job = LayoutJob::simple_singleline(t.caption(&self.title), t.caption_font(), color);
-            (job.wrap.max_width, job.wrap.max_rows, job.wrap.break_anywhere) = (room, 1, true);
-            let text = ui.painter().layout_job(job);
+            let text = one_line(ui, t.caption(&self.title), t.caption_font(), color, room);
             let size = text.size();
             let x = match self.at {
                 Align::Min => from,

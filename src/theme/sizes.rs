@@ -66,9 +66,28 @@ impl Sizes {
         progress: 10.0,
     };
 
-    /// One of the sizes, or its default when it is of no use.
-    pub(crate) fn get(&self, which: impl Fn(&Self) -> f32) -> f32 {
-        usable(which(self)).unwrap_or_else(|| which(&Self::DEFAULT))
+    /// The sizes, with the default in place of those that are of no use.
+    pub(super) fn sound(mut self) -> Self {
+        let usual = Self::DEFAULT;
+        for (size, usual) in [
+            (&mut self.menu_width, usual.menu_width),
+            (&mut self.list_height, usual.list_height),
+            (&mut self.tooltip_width, usual.tooltip_width),
+            (&mut self.dialog_width, usual.dialog_width),
+            (&mut self.detail_height, usual.detail_height),
+            (&mut self.sidebar_width, usual.sidebar_width),
+            (&mut self.notice_width, usual.notice_width),
+            (&mut self.column_width, usual.column_width),
+            (&mut self.cell_width, usual.cell_width),
+            (&mut self.mark, usual.mark),
+            (&mut self.switch.x, usual.switch.x),
+            (&mut self.switch.y, usual.switch.y),
+            (&mut self.handle, usual.handle),
+            (&mut self.progress, usual.progress),
+        ] {
+            *size = usable(*size).unwrap_or(usual);
+        }
+        self
     }
 }
 

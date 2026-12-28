@@ -1,10 +1,11 @@
 //! How far something is.
 
-use crate::theme::{Bar, Overrides, mix};
+use crate::theme::{Bar, Overrides, mix, usable};
 use egui::{Color32, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 
 /// How far something is, from 0 to 1.
 #[derive(Debug, Clone)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Progress {
     fraction: f32,
     width: Option<f32>,
@@ -32,7 +33,7 @@ impl Progress {
 
     /// The width in points. Without it, the progress takes the width there is.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        self.width = usable(width);
         self
     }
 

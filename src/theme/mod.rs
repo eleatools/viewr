@@ -48,6 +48,7 @@ pub enum Density {
 /// A style, a palette, a density, fonts and sizes. Each can be replaced without touching the others.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
+#[must_use = "a theme applies once it is given to `install` or returned in `theme_scope`"]
 pub struct Theme {
     /// How components are drawn, apart from colour.
     pub style: Style,
@@ -111,6 +112,32 @@ impl Theme {
         self
     }
 
+    /// The theme without numbers that cannot be drawn with. Every theme goes through this before it applies, so that nothing after
+    /// it has to look.
+    pub(crate) fn sound(mut self) -> Self {
+        let (style, usual) = (&mut self.style, &Style::SOFT);
+        for (length, usual) in [
+            (&mut style.corner, usual.corner),
+            (&mut style.cut, usual.cut),
+            (&mut style.border, usual.border),
+            (&mut style.shadow_strength, usual.shadow_strength),
+            (&mut style.highlight, usual.highlight),
+            (&mut style.hover, usual.hover),
+            (&mut style.focus, usual.focus),
+            (&mut style.padding.x, usual.padding.x),
+            (&mut style.padding.y, usual.padding.y),
+            (&mut style.height, usual.height),
+            (&mut style.gap, usual.gap),
+            (&mut style.card_padding, usual.card_padding),
+        ] {
+            *length = usable(*length).unwrap_or(usual);
+        }
+        style.highlight = style.highlight.min(1.0);
+        self.sizes = self.sizes.sound();
+        let size = self.text_size;
+        self.text_size(size)
+    }
+
     /// The font of ordinary text.
     pub fn text_font(&self) -> FontId {
         FontId::new(self.text_size, self.fonts.text.clone())
@@ -125,7 +152,7 @@ impl Theme {
     }
     /// One of the sizes that hold for every component.
     pub(crate) fn size(&self, which: impl Fn(&Sizes) -> f32) -> f32 {
-        self.scaled(self.sizes.get(which)).round()
+        self.scaled(which(&self.sizes)).round()
     }
     /// A length made for text of the usual size, beside text of this size.
     pub(crate) fn scaled(&self, length: f32) -> f32 {

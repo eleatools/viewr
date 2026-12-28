@@ -2,10 +2,11 @@
 
 use super::{
     marks::{ARROW_ROOM, arrow},
+    one_line,
     popup::{Opens, list},
 };
-use crate::theme::{Overrides, Theme};
-use egui::{Align2, Popup, Pos2, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, text::LayoutJob, text::TextWrapping, vec2};
+use crate::theme::{Overrides, Theme, usable};
+use egui::{Align2, Popup, Pos2, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 
 /// A field that opens a list to choose from.
 ///
@@ -14,6 +15,7 @@ use egui::{Align2, Popup, Pos2, Response, Role, Sense, Stroke, Ui, Vec2, WidgetI
 /// viewr::Dropdown::new(size, &[10, 20, 50], |n| format!("{n} rows")).show(ui);
 /// # }
 /// ```
+#[must_use = "nothing is drawn without `show`"]
 pub struct Dropdown<'a, T> {
     value: &'a mut T,
     options: &'a [T],
@@ -29,11 +31,9 @@ const ARROW_IN: f32 = 2.0;
 /// Space beside the text of an option.
 const OPTION_PAD: f32 = 8.0;
 
-/// Text on one line, shortened to fit.
+/// Text on one line that starts here.
 fn line(ui: &Ui, t: &Theme, text: String, left: Pos2, width: f32) {
-    let mut job = LayoutJob::simple_singleline(text, t.text_font(), t.palette.text);
-    job.wrap = TextWrapping::truncate_at_width(width.max(0.0));
-    let galley = ui.fonts_mut(|f| f.layout_job(job));
+    let galley = one_line(ui, text, t.text_font(), t.palette.text, width);
     let at = Align2::LEFT_CENTER.anchor_size(left, galley.size()).min;
     ui.painter().galley(at, galley, t.palette.text);
 }
@@ -45,7 +45,7 @@ impl<'a, T: PartialEq + Clone> Dropdown<'a, T> {
     }
     /// The width in points. Without it, the field takes the width there is.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        self.width = usable(width);
         self
     }
 

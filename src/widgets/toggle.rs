@@ -6,6 +6,8 @@ use egui::{Color32, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec
 use std::sync::Arc;
 
 /// A box to tick, for a choice that takes effect with others, such as when a form is sent.
+#[derive(Debug)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Checkbox<'a> {
     on: &'a mut bool,
     label: String,
@@ -13,6 +15,8 @@ pub struct Checkbox<'a> {
 }
 
 /// A switch, for a setting that takes effect at once.
+#[derive(Debug)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Switch<'a> {
     on: &'a mut bool,
     label: String,
@@ -28,6 +32,8 @@ pub struct Switch<'a> {
 /// }
 /// # }
 /// ```
+#[derive(Debug)]
+#[must_use = "nothing is drawn without `show`"]
 pub struct Radio<'a, T> {
     value: &'a mut T,
     option: T,

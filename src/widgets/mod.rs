@@ -84,8 +84,15 @@ pub use window::{Page, Sidebar, StatusBar};
 pub(crate) use button::colors as button_colors;
 
 use crate::theme::{Overrides, Theme};
-use egui::{Response, Ui};
+use egui::{Color32, FontId, Galley, Response, Ui, text::LayoutJob, text::TextWrapping};
 use std::sync::Arc;
+
+/// Text on one line, with an ellipsis when it is wider than this.
+fn one_line(ui: &Ui, text: String, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text, font, color);
+    job.wrap = TextWrapping::truncate_at_width(width.max(0.0));
+    ui.painter().layout_job(job)
+}
 
 impl Overrides {
     /// Draws a component with its theme and its tooltip.

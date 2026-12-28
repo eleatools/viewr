@@ -1,6 +1,6 @@
 //! A line of text.
 
-use crate::theme::{Overrides, margin};
+use crate::theme::{Overrides, margin, usable};
 use egui::{Frame, Response, RichText, Shape, TextEdit, Ui};
 
 /// A field for a line of text.
@@ -11,6 +11,7 @@ use egui::{Frame, Response, RichText, Shape, TextEdit, Ui};
 /// viewr::TextInput::new(name).hint("Name").error(problem).show(ui);
 /// # }
 /// ```
+#[must_use = "nothing is drawn without `show`"]
 pub struct TextInput<'a> {
     value: &'a mut String,
     hint: String,
@@ -50,7 +51,7 @@ impl<'a> TextInput<'a> {
     }
     /// The width in points. Without it, the field takes the width there is.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        self.width = usable(width);
         self
     }
 

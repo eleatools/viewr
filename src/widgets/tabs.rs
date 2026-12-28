@@ -14,6 +14,7 @@ use egui::{Align2, Color32, Rect, Response, Role, Sense, Shape, Stroke, Ui, Widg
 /// }
 /// # }
 /// ```
+#[must_use = "nothing is drawn without `show`"]
 pub struct Tabs<'a, T> {
     value: &'a mut T,
     options: &'a [T],
