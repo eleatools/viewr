@@ -1,7 +1,7 @@
 //! A box around other components.
 
-use crate::theme::{Body, Overrides};
-use egui::{Frame, Margin, RichText, Shape, Ui};
+use crate::theme::{Body, Overrides, margin};
+use egui::{Frame, RichText, Shape, Ui};
 
 /// A box with an optional title. A theme set on the card also applies to what is inside.
 ///
@@ -30,7 +30,7 @@ impl Card {
         over.section(ui, |ui, t| {
             // The body is drawn behind the contents once their size is known.
             let slot = ui.painter().add(Shape::Noop);
-            let margin = Margin::same(t.card_padding().clamp(0.0, 127.0) as i8);
+            let margin = margin(t.card_padding(), t.card_padding());
             let out = Frame::NONE.inner_margin(margin).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if !title.is_empty() {

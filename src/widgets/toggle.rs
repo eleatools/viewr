@@ -1,6 +1,7 @@
 //! Things that are on or off, and one of several.
 
-use crate::theme::{Overrides, Theme, mix};
+use super::marks::boxed_tick;
+use crate::theme::{HAIRLINE, Overrides, Theme, mix};
 use egui::{Color32, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
 use std::sync::Arc;
 
@@ -38,6 +39,20 @@ component!(['a, T: PartialEq] Radio<'a, T>);
 component!(['a] Checkbox<'a>);
 component!(['a] Switch<'a>);
 
+/// Space between a mark and its text, and after the text.
+const GAP: f32 = 8.0;
+/// How far the body of a mark that is off is from the panel's colour to that of text, and to the accent under the pointer.
+const OFF: f32 = 0.12;
+const LIT: f32 = 0.25;
+/// How round a box is, as a part of the style's corner, and at most.
+const BOX_CORNER: f32 = 0.6;
+const BOX_ROUNDEST: f32 = 5.0;
+/// How round a switch is, as a part of the style's corner, and the space between its edge and the knob.
+const SWITCH_CORNER: f32 = 1.2;
+const KNOB_IN: f32 = 4.0;
+/// The size of the dot in a radio button, as a part of the button.
+const DOT: f32 = 3.5 / 18.0;
+
 /// Lays out a mark with its text, both of which can be clicked, and has `paint` draw the mark. Its last two arguments run from 0
 /// to 1: how far it is on, and how far the pointer is over it.
 fn toggle(
@@ -50,11 +65,11 @@ fn toggle(
     paint: impl FnOnce(&Painter, Rect, f32, f32),
 ) -> Response {
     // The space after the text keeps it with its own mark when several stand in a row.
-    let (gap, after) = if label.is_empty() { (0.0, 0.0) } else { (8.0, 8.0) };
-    let room = (ui.available_width() - size.x - gap - after).max(0.0);
+    let gap = if label.is_empty() { 0.0 } else { t.scaled(GAP) };
+    let room = (ui.available_width() - size.x - 2.0 * gap).max(0.0);
     let text = ui.painter().layout(label.to_owned(), t.text_font(), t.palette.text, room);
     let height = t.control_height().max(text.size().y);
-    let (rect, mut r) = ui.allocate_exact_size(vec2(size.x + gap + text.size().x + after, height), Sense::click());
+    let (rect, mut r) = ui.allocate_exact_size(vec2(size.x + gap + text.size().x + gap, height), Sense::click());
     // Clicking an option that is chosen leaves it chosen.
     if r.clicked() && !(role == Role::RadioButton && *on) {
         *on = !*on;
@@ -64,7 +79,7 @@ fn toggle(
     if ui.is_rect_visible(rect) {
         let mark = Rect::from_min_size(pos2(rect.left(), rect.center().y - size.y / 2.0), size);
         let how_on = ui.ctx().animate_bool(r.id.with("on"), *on);
-        let hover = ui.ctx().animate_bool(r.id.with("hover"), r.hovered());
+        let hover = t.lit(ui, r.id.with("hover"), r.hovered());
         paint(ui.painter(), mark, how_on, hover);
         ui.painter().galley(pos2(mark.right() + gap, rect.center().y - text.size().y / 2.0), text, t.palette.text);
         if r.has_focus() {
@@ -77,9 +92,9 @@ fn toggle(
 /// The body of a mark that is off, moving to the accent as it goes on.
 fn body(t: &Theme, on: f32, hover: f32) -> (Color32, Stroke) {
     let p = &t.palette;
-    let off = mix(mix(p.panel, p.text, 0.12), p.accent, 0.25 * hover);
+    let off = mix(mix(p.panel, p.text, OFF), p.accent, LIT * hover);
     // An outline in every style: a mark that is off must be found by its edge.
-    (mix(off, p.accent, on), Stroke::new(1.0, mix(mix(p.muted, p.accent, hover), p.accent, on)))
+    (mix(off, p.accent, on), Stroke::new(HAIRLINE, mix(mix(p.muted, p.accent, hover), p.accent, on)))
 }
 
 impl<'a> Checkbox<'a> {
@@ -91,14 +106,12 @@ impl<'a> Checkbox<'a> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { on, label, over } = self;
         over.show(ui, |ui, t| {
-            toggle(ui, t, Role::CheckBox, on, &label, Vec2::splat(18.0), |painter, rect, on, hover| {
+            toggle(ui, t, Role::CheckBox, on, &label, Vec2::splat(t.size(|s| s.mark)), |painter, rect, on, hover| {
                 let (fill, edge) = body(t, on, hover);
                 // Never so round that it is taken for a radio button.
-                painter.add(t.surface(rect, (t.style.corner * 0.6).min(5.0), fill, edge));
+                painter.add(t.surface(rect, (t.style.corner * BOX_CORNER).min(BOX_ROUNDEST), fill, edge));
                 if on > 0.0 {
-                    let at = |x: f32, y: f32| rect.min + vec2(x, y) * rect.size();
-                    let tick = vec![at(0.25, 0.52), at(0.43, 0.70), at(0.76, 0.32)];
-                    painter.add(Shape::line(tick, Stroke::new(2.0, t.palette.on_accent.gamma_multiply(on))));
+                    painter.add(boxed_tick(t, rect, t.palette.on_accent.gamma_multiply(on)));
                 }
             })
         })
@@ -114,11 +127,13 @@ impl<'a> Switch<'a> {
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { on, label, over } = self;
         over.show(ui, |ui, t| {
-            toggle(ui, t, Role::Switch, on, &label, vec2(36.0, 20.0), |painter, rect, on, hover| {
+            let size = vec2(t.size(|s| s.switch.x), t.size(|s| s.switch.y));
+            toggle(ui, t, Role::Switch, on, &label, size, |painter, rect, on, hover| {
                 let (fill, edge) = body(t, on, hover);
-                painter.add(t.surface(rect, t.style.corner * 1.2, fill, edge));
-                let x = egui::lerp(rect.left() + 10.0..=rect.right() - 10.0, on);
-                let knob = Rect::from_center_size(pos2(x, rect.center().y), Vec2::splat(12.0));
+                painter.add(t.surface(rect, t.style.corner * SWITCH_CORNER, fill, edge));
+                let x = egui::lerp(rect.left() + rect.height() / 2.0..=rect.right() - rect.height() / 2.0, on);
+                let knob =
+                    Rect::from_center_size(pos2(x, rect.center().y), Vec2::splat((rect.height() - 2.0 * t.scaled(KNOB_IN)).max(0.0)));
                 painter.add(t.surface(knob, t.style.corner, mix(t.palette.muted, t.palette.on_accent, on), Stroke::NONE));
             })
         })
@@ -135,7 +150,7 @@ impl<'a, T: PartialEq> Radio<'a, T> {
         let Self { value, option, label, over } = self;
         let mut on = *value == option;
         let r = over.show(ui, |ui, t| {
-            toggle(ui, t, Role::RadioButton, &mut on, &label, Vec2::splat(18.0), |painter, rect, on, hover| {
+            toggle(ui, t, Role::RadioButton, &mut on, &label, Vec2::splat(t.size(|s| s.mark)), |painter, rect, on, hover| {
                 let (fill, edge) = body(t, on, hover);
                 // Cut corners make a diamond, so that it is not taken for a check box.
                 let mark = |radius: f32, fill, edge| {
@@ -147,9 +162,9 @@ impl<'a, T: PartialEq> Radio<'a, T> {
                         egui::epaint::CircleShape { center: c, radius, fill, stroke: edge }.into()
                     }
                 };
-                painter.add(mark(8.5, fill, edge));
+                painter.add(mark((rect.width() - HAIRLINE) / 2.0, fill, edge));
                 if on > 0.0 {
-                    painter.add(mark(3.5 * on, t.palette.on_accent, Stroke::NONE));
+                    painter.add(mark(rect.width() * DOT * on, t.palette.on_accent, Stroke::NONE));
                 }
             })
         });

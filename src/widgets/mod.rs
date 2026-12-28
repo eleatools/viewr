@@ -43,6 +43,7 @@ mod button;
 mod card;
 mod dialog;
 mod dropdown;
+mod marks;
 mod menu;
 mod notice;
 mod popup;
@@ -60,7 +61,7 @@ pub use card::Card;
 pub use dialog::{Answer, Dialog};
 pub use dropdown::Dropdown;
 pub use menu::{Menu, MenuBar, MenuItem};
-pub use notice::{notify, show_notices};
+pub use notice::{Notices, notify, show_notices};
 pub use popup::tooltip;
 pub use progress::Progress;
 pub use slider::Slider;
@@ -73,11 +74,9 @@ pub use window::{Page, Sidebar, StatusBar};
 
 #[cfg(test)]
 pub(crate) use button::colors as button_colors;
-#[cfg(test)]
-pub(crate) use table::selected as selected_row;
 
 use crate::theme::{Overrides, Theme};
-use egui::{Color32, Pos2, Response, Shape, Stroke, Ui, vec2};
+use egui::{Response, Ui};
 use std::sync::Arc;
 
 impl Overrides {
@@ -92,9 +91,4 @@ impl Overrides {
             r
         })
     }
-}
-
-/// The mark of something that opens a list.
-fn arrow_down(c: Pos2, color: Color32) -> Shape {
-    Shape::line(vec![c + vec2(-4.0, -2.0), c + vec2(0.0, 2.0), c + vec2(4.0, -2.0)], Stroke::new(1.5, color))
 }

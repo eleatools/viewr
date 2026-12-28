@@ -34,34 +34,59 @@ pub struct Button {
 
 component!([] Button);
 
+/// How strongly a colour shows at rest, and how much more under the pointer.
+struct Wash(f32, f32);
+
+impl Wash {
+    fn at(&self, lit: f32) -> f32 {
+        self.0 + self.1 * lit
+    }
+}
+
+const PRIMARY_FILL: Wash = Wash(0.0, 0.14);
+const PRIMARY_OUTLINE: Wash = Wash(0.0, 0.10);
+const PRIMARY_OUTLINE_TEXT: Wash = Wash(0.0, 0.3);
+const SECONDARY_RAISED: Wash = Wash(0.08, 0.06);
+const SECONDARY_TINT: Wash = Wash(0.09, 0.06);
+const SECONDARY_SOLID: Wash = Wash(0.0, 0.15);
+const SECONDARY_HOLLOW: Wash = Wash(0.0, 0.14);
+const SECONDARY_HOLLOW_EDGE: Wash = Wash(0.4, 0.6);
+const QUIET: Wash = Wash(0.0, 0.08);
+const DANGER_RAISED: Wash = Wash(0.0, 0.14);
+const DANGER_TINT: Wash = Wash(0.12, 0.05);
+const DANGER_OUTLINE: Wash = Wash(0.0, 0.10);
+/// How much more than under the pointer a button lights up while pressed.
+const PRESSED: f32 = 1.6;
+
 /// Fill, border and text. `lit` is 0 at rest, 1 under the pointer and more while pressed.
 pub(crate) fn colors(t: &Theme, kind: ButtonKind, lit: f32) -> (Color32, Stroke, Color32) {
     let (p, border) = (&t.palette, t.style.border);
-    let wash = |c: Color32, a: f32| c.gamma_multiply(a);
+    let wash = |c: Color32, a: Wash| c.gamma_multiply(a.at(lit));
+    let line = |c: Color32| Stroke::new(t.border(), c);
     match (kind, t.style.fill) {
         (ButtonKind::Primary, Fill::Outline) => {
             // The text moves away from the wash, to stay readable on it.
-            (wash(p.accent, 0.10 * lit), Stroke::new(border.max(1.0), p.accent), mix(p.accent, p.text, 0.3 * lit))
+            (wash(p.accent, PRIMARY_OUTLINE), line(p.accent), mix(p.accent, p.text, PRIMARY_OUTLINE_TEXT.at(lit)))
         }
         (ButtonKind::Danger, Fill::Raised) => {
             let (text, away) = away(p.error);
-            (mix(p.error, away, 0.14 * lit), Stroke::NONE, text)
+            (mix(p.error, away, DANGER_RAISED.at(lit)), Stroke::NONE, text)
         }
-        (ButtonKind::Secondary, Fill::Raised) => (mix(p.raised, p.text, 0.08 + 0.06 * lit), Stroke::NONE, p.text),
+        (ButtonKind::Secondary, Fill::Raised) => (mix(p.raised, p.text, SECONDARY_RAISED.at(lit)), Stroke::NONE, p.text),
         // Away from the text's colour, so that hovering only makes it easier to read.
         (ButtonKind::Primary, _) => {
-            let away = if p.on_accent.r() > 127 { Color32::BLACK } else { Color32::WHITE };
-            (mix(p.accent, away, 0.14 * lit), Stroke::NONE, p.on_accent)
+            let away = if p.on_accent.r() > u8::MAX / 2 { Color32::BLACK } else { Color32::WHITE };
+            (mix(p.accent, away, PRIMARY_FILL.at(lit)), Stroke::NONE, p.on_accent)
         }
-        (ButtonKind::Quiet, _) => (wash(p.text, 0.08 * lit), Stroke::NONE, p.text),
-        (ButtonKind::Danger, Fill::Tint) => (wash(p.error, 0.12 + 0.05 * lit), Stroke::NONE, p.error),
-        (ButtonKind::Danger, _) => (wash(p.error, 0.10 * lit), Stroke::new(border.max(1.0), p.error), p.error),
-        (ButtonKind::Secondary, Fill::Tint) => (wash(p.text, 0.09 + 0.06 * lit), Stroke::NONE, p.text),
+        (ButtonKind::Quiet, _) => (wash(p.text, QUIET), Stroke::NONE, p.text),
+        (ButtonKind::Danger, Fill::Tint) => (wash(p.error, DANGER_TINT), Stroke::NONE, p.error),
+        (ButtonKind::Danger, _) => (wash(p.error, DANGER_OUTLINE), line(p.error), p.error),
+        (ButtonKind::Secondary, Fill::Tint) => (wash(p.text, SECONDARY_TINT), Stroke::NONE, p.text),
         (ButtonKind::Secondary, Fill::Solid) => {
-            (mix(p.raised, p.accent, 0.15 * lit), Stroke::new(border, mix(p.line, p.accent, lit)), p.text)
+            (mix(p.raised, p.accent, SECONDARY_SOLID.at(lit)), Stroke::new(border, mix(p.line, p.accent, lit)), p.text)
         }
         (ButtonKind::Secondary, Fill::Hollow | Fill::Outline) => {
-            (wash(p.accent, 0.14 * lit), Stroke::new(border.max(1.0), mix(p.line, p.accent, 0.4 + 0.6 * lit)), p.text)
+            (wash(p.accent, SECONDARY_HOLLOW), line(mix(p.line, p.accent, SECONDARY_HOLLOW_EDGE.at(lit))), p.text)
         }
     }
 }
@@ -104,8 +129,8 @@ impl Button {
             let (rect, r) = ui.allocate_exact_size(size, Sense::click());
             r.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &label));
             if ui.is_rect_visible(rect) {
-                let hover = ui.ctx().animate_bool(r.id, r.hovered());
-                let lit = if r.is_pointer_button_down_on() { 1.6 } else { hover };
+                let hover = t.lit(ui, r.id, r.hovered());
+                let lit = if r.is_pointer_button_down_on() { PRESSED * t.hover() } else { hover };
                 let (fill, edge, color) = colors(t, kind, lit);
                 let face = if t.style.fill == Fill::Raised && kind != ButtonKind::Quiet {
                     t.key(ui.painter(), rect, fill, r.is_pointer_button_down_on())

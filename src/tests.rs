@@ -1,10 +1,6 @@
 //! Checks across themes and components, drawn without a window.
 
-use crate::{
-    theme::contrast,
-    widgets::{button_colors, selected_row},
-    *,
-};
+use crate::{theme::contrast, widgets::button_colors, *};
 use egui::{Color32, Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, Ui, epaint::ClippedShape, pos2, vec2};
 
 fn frame(ctx: &Context, events: Vec<Event>, draw: impl FnMut(&mut Ui)) -> Vec<ClippedShape> {
@@ -279,7 +275,7 @@ fn text_is_readable_in_every_theme() {
                 check(
                     format!("{name} selected row on the {what}"),
                     p.text,
-                    ground.blend(p.text.gamma_multiply(0.04)).blend(selected_row(&t)),
+                    ground.blend(p.text.gamma_multiply(0.04)).blend(t.highlight(t.palette.accent)),
                 );
             }
             for kind in [ButtonKind::Primary, ButtonKind::Secondary, ButtonKind::Quiet, ButtonKind::Danger] {
@@ -1237,4 +1233,246 @@ fn no_window_is_too_small() {
             }
         }
     }
+}
+
+/// What components look like in this theme, also with the pointer on them, with the keyboard and while open.
+fn looks(theme: &Theme) -> String {
+    let long = "A text that is long enough to need more than one line. ".repeat(12);
+    let run = |events: Vec<Vec<Event>>, scene: &dyn Fn(&mut Ui)| {
+        let ctx = with(theme.clone());
+        let mut time = 0.0;
+        let mut shapes = vec![];
+        for events in [vec![], vec![], vec![]].into_iter().chain(events).chain((0..4).map(|_| vec![])) {
+            time += 1.0;
+            let screen = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 800.0));
+            let mut out = ctx.run_ui(RawInput { screen_rect: Some(screen), time: Some(time), events, ..Default::default() }, scene);
+            out.textures_delta.clear();
+            shapes = out.shapes;
+        }
+        format!("{shapes:?}")
+    };
+    let card = |ui: &mut Ui| {
+        Card::new("Title").show(ui, |ui| {
+            Button::new("Button").tooltip(&long).show(ui);
+            TextInput::new(&mut String::new()).hint("Hint").show(ui);
+            Progress::new(0.5).show(ui);
+            Slider::new(&mut 3, 0..=9).show(ui);
+            Tabs::new(&mut 1, &[1, 2], |n| n.to_string()).show(ui);
+            Checkbox::new(&mut true, "Checkbox").show(ui);
+            Switch::new(&mut true, "Switch").show(ui);
+            let columns = [Column::new("Own").width(500.0), Column::new("Shared")];
+            Table::new(&columns).select(&mut Some(1)).show(ui, 3, |row| row.text("Text"));
+        });
+    };
+    let list = |ui: &mut Ui| _ = Dropdown::new(&mut 1, &(0..99).collect::<Vec<_>>(), |n| n.to_string()).show(ui);
+    let menu = |ui: &mut Ui| _ = Menu::new("Menu").show(ui, |ui| MenuItem::new("Item").show(ui));
+    let parts = |ui: &mut Ui| {
+        Sidebar::left("side").show(ui, |ui| ui.label("Side"));
+        notify(ui.ctx(), Status::Info, "Notice");
+        show_notices(ui);
+    };
+    let dialog = |ui: &mut Ui| _ = Dialog::new("Dialog").detail("line\n".repeat(99)).show(ui);
+    // Where the first component is in every style.
+    let at = pos2(40.0, 50.0);
+    let first = pos2(20.0, 15.0);
+    let click = || vec![[button(first, true), button(first, false)].concat()];
+    [
+        run(vec![vec![Event::PointerMoved(at)]], &card),
+        run(vec![key(Key::Tab)], &card),
+        run(click(), &list),
+        run(click(), &menu),
+        run(vec![], &parts),
+        run(vec![], &dialog),
+    ]
+    .concat()
+}
+
+/// Something that can be set, and one way to set it.
+type Change<T> = (&'static str, fn(&mut T));
+
+#[test]
+fn every_size_and_every_part_of_a_style_makes_a_difference() {
+    // Taken apart, so that this does not compile until a new one is added below.
+    let Sizes {
+        menu_width: _,
+        list_height: _,
+        tooltip_width: _,
+        dialog_width: _,
+        detail_height: _,
+        sidebar_width: _,
+        notice_width: _,
+        column_width: _,
+        mark: _,
+        switch: _,
+        handle: _,
+        progress: _,
+    } = Sizes::DEFAULT;
+    let sizes: [Change<Sizes>; 12] = [
+        ("menu_width", |s| s.menu_width = 250.0),
+        ("list_height", |s| s.list_height = 200.0),
+        ("tooltip_width", |s| s.tooltip_width = 200.0),
+        ("dialog_width", |s| s.dialog_width = 300.0),
+        ("detail_height", |s| s.detail_height = 90.0),
+        ("sidebar_width", |s| s.sidebar_width = 130.0),
+        ("notice_width", |s| s.notice_width = 200.0),
+        ("column_width", |s| s.column_width = 300.0),
+        ("mark", |s| s.mark = 24.0),
+        ("switch", |s| s.switch = vec2(50.0, 24.0)),
+        ("handle", |s| s.handle = 12.0),
+        ("progress", |s| s.progress = 20.0),
+    ];
+    let Style {
+        name: _,
+        corner: _,
+        cut: _,
+        flat: _,
+        border: _,
+        fill: _,
+        field: _,
+        bar: _,
+        tabs: _,
+        rows: _,
+        shadow: _,
+        shadow_strength: _,
+        highlight: _,
+        hover: _,
+        focus: _,
+        ornaments: _,
+        caps: _,
+        padding: _,
+        height: _,
+        gap: _,
+        card_padding: _,
+    } = Style::SOFT;
+    let styles: [Change<Style>; 20] = [
+        ("corner", |s| s.corner = 2.0),
+        ("cut", |s| s.cut = 6.0),
+        ("flat", |s| s.flat = true),
+        ("border", |s| s.border = 2.0),
+        ("fill", |s| s.fill = Fill::Solid),
+        ("field", |s| s.field = Field::Boxed),
+        ("bar", |s| s.bar = Bar::Blocks),
+        ("tabs", |s| s.tabs = TabBar::Line),
+        ("rows", |s| s.rows = Rows::Stripes),
+        ("shadow", |s| s.shadow = 40),
+        ("shadow_strength", |s| s.shadow_strength = 0.5),
+        ("highlight", |s| s.highlight = 0.5),
+        ("hover", |s| s.hover = 0.5),
+        ("focus", |s| s.focus = 4.0),
+        ("ornaments", |s| s.ornaments = true),
+        ("caps", |s| s.caps = true),
+        ("padding", |s| s.padding = vec2(20.0, 6.0)),
+        ("height", |s| s.height = 44.0),
+        ("gap", |s| s.gap = 20.0),
+        ("card_padding", |s| s.card_padding = 30.0),
+    ];
+    let usual = looks(&Theme::default());
+    assert!(usual == looks(&Theme::default()), "the same theme always looks the same");
+    for (name, change) in sizes {
+        assert!(usual != looks(&Theme::default().sizes(change)), "{name}");
+    }
+    for (name, change) in styles {
+        assert!(usual != looks(&Theme::default().style(Style::SOFT.with(change))), "{name}");
+    }
+}
+
+#[test]
+fn sizes_that_are_no_use_do_not_stop_the_program() {
+    for bad in [f32::NAN, -5.0, 0.0, f32::INFINITY, f32::MAX] {
+        let sizes = |s: &mut Sizes| {
+            *s = Sizes {
+                menu_width: bad,
+                list_height: bad,
+                tooltip_width: bad,
+                dialog_width: bad,
+                detail_height: bad,
+                sidebar_width: bad,
+                notice_width: bad,
+                column_width: bad,
+                mark: bad,
+                switch: vec2(bad, bad),
+                handle: bad,
+                progress: bad,
+            };
+        };
+        for style in Style::ALL {
+            let style = style.with(|s| (s.shadow_strength, s.highlight, s.hover, s.focus) = (bad, bad, bad, bad));
+            looks(&Theme::default().style(style).sizes(sizes));
+        }
+    }
+    let (usual, bad) = (Theme::default(), Theme::default().sizes(|s| (s.mark, s.handle, s.menu_width) = (f32::NAN, -1.0, -1.0)));
+    assert!(looks(&usual) == looks(&bad), "they count as the default");
+}
+
+#[test]
+fn a_width_of_its_own_comes_before_that_of_the_theme_also_a_small_one() {
+    let ctx = with(Theme::default().sizes(|s| (s.sidebar_width, s.dialog_width) = (300.0, 500.0)));
+    let (mut theirs, mut own) = (0.0, 0.0);
+    window(&ctx, |ui| {
+        Sidebar::left("theirs").show(ui, |ui| theirs = ui.max_rect().width());
+        Sidebar::right("own").width(50.0).show(ui, |ui| own = ui.max_rect().width());
+    });
+    assert!(theirs > 200.0 && own < 50.0, "{theirs} {own}");
+
+    let ctx = with(Theme::default());
+    let mut lefts = vec![];
+    window(&ctx, |ui| {
+        let columns = [Column::new("a").width(24.0), Column::new("b")];
+        Table::new(&columns).show(ui, 1, |row| {
+            lefts.clear();
+            row.cell(|ui| lefts.push(ui.max_rect().left()));
+            row.cell(|ui| lefts.push(ui.max_rect().left()));
+        });
+    });
+    assert_eq!(lefts[1] - lefts[0], 24.0);
+}
+
+#[test]
+fn an_app_decides_how_many_notices_there_are_where_and_for_how_long() {
+    let shown = |notices: Notices, times: &[f64]| {
+        let ctx = with(Theme::default());
+        let mut lists = vec![];
+        let mut wait = std::time::Duration::ZERO;
+        for (i, &time) in times.iter().enumerate() {
+            for (step, late) in [0.0, 0.01, 0.4, 0.5].into_iter().enumerate() {
+                let screen = Rect::from_min_size(Pos2::ZERO, vec2(600.0, 800.0));
+                let input = RawInput { screen_rect: Some(screen), time: Some(time + late), ..Default::default() };
+                let mut out = ctx.run_ui(input, |ui| {
+                    MenuBar::new().docked().show(ui, |ui| ui.label("menu"));
+                    StatusBar::new().show(ui, |ui| ui.label("status"));
+                    if i == 0 && step == 0 {
+                        (0..6).for_each(|i| notify(ui.ctx(), Status::Info, i.to_string()));
+                    }
+                    notices.clone().show(ui);
+                });
+                out.textures_delta.clear();
+                wait = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+                if step == 3 {
+                    lists.push(texts(&out.shapes));
+                }
+            }
+        }
+        (lists, wait)
+    };
+    let count = |list: &[(String, Rect)]| list.iter().filter(|(t, _)| t != "menu" && t != "status").count();
+
+    let (lists, _) = shown(Notices::new().most(6).time(Status::Info, 1.0), &[10.0, 11.5]);
+    assert_eq!(lists.iter().map(|l| count(l)).collect::<Vec<_>>(), [6, 0]);
+    let (lists, wait) = shown(Notices::new().most(2).time(Status::Info, f64::INFINITY), &[10.0, 1e6]);
+    assert_eq!(lists.iter().map(|l| count(l)).collect::<Vec<_>>(), [2, 2]);
+    assert!(wait > std::time::Duration::from_secs(1000), "{wait:?}: one that stays does not wake the app");
+    assert_eq!(count(&shown(Notices::new().most(0), &[10.0]).0[0]), 0);
+
+    use egui::Align2;
+    let places = |corner| {
+        let (lists, _) = shown(Notices::new().corner(corner), &[10.0]);
+        let at = |t: &str| find(&lists[0], t).unwrap();
+        (at("5"), at("4"), at("menu"), at("status"))
+    };
+    let (new, old, menu, _) = places(Align2::LEFT_TOP);
+    assert!(new.left() < 100.0 && menu.bottom() < new.top() && new.bottom() < old.top(), "{new} {old} {menu}");
+    let (new, old, _, status) = places(Align2::RIGHT_BOTTOM);
+    assert!(new.left() > 200.0 && new.bottom() < status.top() && old.bottom() < new.top(), "{new} {old} {status}");
+    let (new, ..) = places(Align2::CENTER_BOTTOM);
+    assert!((100.0..250.0).contains(&new.left()), "{new}");
 }

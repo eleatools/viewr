@@ -1,14 +1,23 @@
 //! Questions and messages that wait for an answer.
 
-use super::{Button, status::Status};
-use crate::theme::{Body, Overrides, Theme, carry, theme};
+use super::{Button, marks::symbol, status::Status};
+use crate::theme::{Body, Overrides, Theme, carry, margin, theme, usable};
 use egui::{
-    Align, Context, Frame, Id, Key, Label, Layout, Margin, Modal, Modifiers, RichText, ScrollArea, Sense, Shape, Ui, UiKind, UiStackInfo,
-    vec2,
+    Align, Context, Frame, Id, Key, Label, Layout, Modal, Modifiers, RichText, ScrollArea, Sense, Shape, Ui, UiKind, UiStackInfo, vec2,
 };
 
 /// Space kept between a dialog and the edges of the window.
 const EDGE: f32 = 20.0;
+/// The least width of a dialog and height of its middle, in a window with no room for them.
+const LEAST: f32 = 40.0;
+/// How much more space than in a card there is around the contents.
+const MARGIN: f32 = 4.0;
+/// Space around the detail.
+const DETAIL_MARGIN: f32 = 8.0;
+/// The size of the symbol, as a part of ordinary text.
+const SYMBOL: f32 = 1.3;
+/// How dark what is behind gets in a dark and a light palette, up to 255.
+const SHADE: [u8; 2] = [130, 80];
 
 /// How a [`Dialog`] was answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +60,7 @@ pub struct Dialog {
     ready: bool,
     other: Option<String>,
     cancel: Option<String>,
-    width: f32,
+    width: Option<f32>,
     over: Overrides,
 }
 
@@ -82,7 +91,7 @@ impl Dialog {
             ready: true,
             other: None,
             cancel: None,
-            width: 420.0,
+            width: None,
             over: Overrides::default(),
         }
     }
@@ -132,9 +141,9 @@ impl Dialog {
         self.cancel = Some(label.into());
         self
     }
-    /// The width in points. A window that is narrower than this makes the dialog narrower.
+    /// The width in points, instead of the theme's. A window that is narrower than this makes the dialog narrower.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.width = usable(width);
         self
     }
 
@@ -167,7 +176,7 @@ impl Dialog {
 
         let info = carry(UiStackInfo::new(UiKind::Modal), &t);
         let area = Modal::default_area(id).info(info).accessible_name(self.title.clone());
-        let shade = egui::Color32::from_black_alpha(if t.palette.dark { 130 } else { 80 });
+        let shade = egui::Color32::from_black_alpha(SHADE[usize::from(!t.palette.dark)]);
         let modal = Modal::new(id).area(area).frame(Frame::NONE).backdrop_color(shade).show(ctx, |ui| {
             t.apply(ui.style_mut());
             self.body(ui, &t, &mut state, contents)
@@ -196,16 +205,18 @@ impl Dialog {
 
     fn body(&self, ui: &mut Ui, t: &Theme, state: &mut State, contents: impl FnOnce(&mut Ui)) -> Option<Answer> {
         let window = ui.ctx().content_rect().size();
-        let margin = (t.card_padding() + 4.0).clamp(0.0, 127.0);
+        let around = margin(t.card_padding() + t.scaled(MARGIN), t.card_padding() + t.scaled(MARGIN));
+        let edges = egui::Vec2::splat(2.0 * EDGE) + around.sum();
+        let width = self.width.unwrap_or_else(|| t.size(|s| s.dialog_width));
         let slot = ui.painter().add(Shape::Noop);
-        let out = Frame::NONE.inner_margin(Margin::same(margin as i8)).show(ui, |ui| {
-            ui.set_width(self.width.min(window.x - 2.0 * (EDGE + margin)).max(40.0));
+        let out = Frame::NONE.inner_margin(around).show(ui, |ui| {
+            ui.set_width(width.min(window.x - edges.x).max(LEAST));
             // Not the height it had before, so that it can grow.
             ui.set_max_height(window.y);
             self.heading(ui, t);
             // The middle scrolls, so that the buttons can be reached in a small window.
-            let room = window.y - 2.0 * (EDGE + margin) - ui.min_rect().height() - state.foot;
-            ScrollArea::vertical().max_height(room.max(40.0)).show(ui, |ui| {
+            let room = window.y - edges.y - ui.min_rect().height() - state.foot;
+            ScrollArea::vertical().max_height(room.max(LEAST)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if !self.text.is_empty() {
                     ui.add(Label::new(&self.text).wrap());
@@ -231,7 +242,7 @@ impl Dialog {
             if let Some(status) = self.status {
                 let line = ui.text_style_height(&egui::TextStyle::Heading);
                 let (rect, _) = ui.allocate_exact_size(vec2(line, line), Sense::hover());
-                ui.painter().add(status.symbol(rect.center(), t.text_size * 1.3, status.color(t)));
+                ui.painter().add(symbol(status, rect.center(), t.text_size * SYMBOL, status.color(t)));
             }
             ui.add(Label::new(title).wrap());
         });
@@ -239,8 +250,8 @@ impl Dialog {
 
     fn report(&self, ui: &mut Ui, t: &Theme) {
         let slot = ui.painter().add(Shape::Noop);
-        let shown = Frame::NONE.inner_margin(8).show(ui, |ui| {
-            ScrollArea::vertical().id_salt("detail").max_height(140.0).show(ui, |ui| {
+        let shown = Frame::NONE.inner_margin(margin(t.scaled(DETAIL_MARGIN), t.scaled(DETAIL_MARGIN))).show(ui, |ui| {
+            ScrollArea::vertical().id_salt("detail").max_height(t.size(|s| s.detail_height)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.add(Label::new(RichText::new(&self.detail).monospace()).wrap());
             });

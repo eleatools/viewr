@@ -1,18 +1,33 @@
 //! Rows and columns.
 
-use super::Menu;
-use crate::theme::{Overrides, Rows, Theme, mix};
+use super::{
+    Menu,
+    marks::{ARROW_ROOM, arrow},
+};
+use crate::theme::{HAIRLINE, Overrides, Rows, THICK, Theme, mix, usable};
 use egui::{
     Align, Color32, CursorIcon, EventFilter, Galley, Id, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke,
-    Ui, UiBuilder, UiKind, WidgetInfo, pos2, text::LayoutJob, vec2,
+    Ui, UiBuilder, UiKind, Vec2, WidgetInfo, pos2, text::LayoutJob, vec2,
 };
 use std::{cmp::Ordering, sync::Arc};
 
-/// The narrowest a column can be dragged, and that one without a width gets.
+/// The narrowest a column can be dragged, unless its own width is less.
 const NARROWEST: f32 = 40.0;
-const SHARE: f32 = 80.0;
-/// How wide the edge between two headings is for the pointer.
+/// How wide the edge between two headings is for the pointer, and the space above and below the line that shows it.
 const EDGE: f32 = 8.0;
+const EDGE_IN: f32 = 5.0;
+/// How much higher than a control a row is.
+const ROW: f32 = 4.0;
+/// The most space between the edge of a cell and its contents.
+const PAD: f32 = 12.0;
+/// The space between a heading and the middle of its arrow.
+const ARROW_AT: f32 = 9.0;
+/// How strongly every second row, the line under a row and the row under the pointer show.
+const STRIPE: f32 = 0.04;
+const RULE: f32 = 0.6;
+const LIT: f32 = 0.06;
+/// Room around a cell for the line that shows that something in it has the keyboard.
+const FOCUS_ROOM: Vec2 = vec2(4.0, 2.0);
 
 /// A column of a [`Table`].
 #[derive(Debug, Clone)]
@@ -30,7 +45,7 @@ impl Column {
     }
     /// The width in points, until the user drags the edge of the heading.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        self.width = usable(width);
         self
     }
     /// Puts the heading and the cells on the right, as suits numbers.
@@ -159,10 +174,10 @@ impl<'a> Table<'a> {
         })
     }
 
-    fn draw(mut self, ui: &mut Ui, t: &Theme, between: egui::Vec2, count: usize, mut row: impl FnMut(&mut TableRow<'_>)) -> TableResponse {
+    fn draw(mut self, ui: &mut Ui, t: &Theme, between: Vec2, count: usize, mut row: impl FnMut(&mut TableRow<'_>)) -> TableResponse {
         let mut out = TableResponse::default();
         let id = self.id.unwrap_or_else(|| ui.next_auto_id().with("viewr.table"));
-        let step = (t.control_height() + 4.0).ceil();
+        let step = (t.control_height() + t.scaled(ROW)).ceil();
         let mut area = ScrollArea::both().id_salt(id).auto_shrink([false, true]).min_scrolled_height(step);
         let scrolls = || ui.stack().iter().any(|s| s.kind() == Some(UiKind::ScrollArea));
         let height = self.height.map(|h| (h - step).max(step)).or_else(|| scrolls().then_some(f32::INFINITY));
@@ -182,7 +197,7 @@ impl<'a> Table<'a> {
         let mut dragged = dragged.unwrap_or_else(|| vec![None; self.columns.len()]);
         let top = ui.cursor().top();
         let body = area.show_viewport(ui, |ui, view| {
-            let lanes = self.lanes(&dragged, ui.max_rect().left(), view.width());
+            let lanes = self.lanes(t, &dragged, ui.max_rect().left(), view.width());
             let width = lanes.last().map_or(0.0, |l| l.1 - ui.max_rect().left()).max(view.width());
             ui.set_min_size(vec2(width, count as f32 * step));
             if count == 0 {
@@ -252,8 +267,7 @@ impl<'a> Table<'a> {
                 && self.select.as_ref().is_some_and(|s| s.is_none())
             {
                 // Without a selected row to show it on.
-                let ring = Stroke::new(1.5, t.palette.accent);
-                ui.painter().add(t.surface(seen.shrink(1.0), t.style.corner, Color32::TRANSPARENT, ring));
+                ui.painter().add(t.surface(seen.shrink(1.0), t.style.corner, Color32::TRANSPARENT, t.ring()));
             }
             lanes
         });
@@ -263,13 +277,11 @@ impl<'a> Table<'a> {
     }
 
     /// Where each column starts and ends, in a table that starts at `left` and has `room`.
-    fn lanes(&self, dragged: &[Option<f32>], left: f32, room: f32) -> Vec<(f32, f32)> {
-        let own = |(c, dragged): (&Column, &Option<f32>)| {
-            dragged.or(c.width).map(|w| if w.is_finite() { w.clamp(NARROWEST, 10_000.0).round() } else { SHARE })
-        };
+    fn lanes(&self, t: &Theme, dragged: &[Option<f32>], left: f32, room: f32) -> Vec<(f32, f32)> {
+        let own = |(c, dragged): (&Column, &Option<f32>)| dragged.or(c.width).map(f32::round);
         let widths: Vec<_> = self.columns.iter().zip(dragged).map(own).collect();
         let shared = widths.iter().filter(|w| w.is_none()).count().max(1) as f32;
-        let share = ((room - widths.iter().flatten().sum::<f32>()) / shared).floor().max(SHARE);
+        let share = ((room - widths.iter().flatten().sum::<f32>()) / shared).floor().max(t.size(|s| s.column_width));
         let mut x = left;
         let mut next = |w: Option<f32>| {
             let from = x;
@@ -283,7 +295,7 @@ impl<'a> Table<'a> {
     fn headings(&mut self, ui: &Ui, t: &Theme, id: Id, head: Rect, lanes: &[(f32, f32)], dragged: &mut [Option<f32>]) -> bool {
         let (p, mut sorted) = (&t.palette, false);
         let painter = ui.painter().with_clip_rect(head.intersect(ui.clip_rect()));
-        painter.hline(head.x_range(), head.bottom() - 0.5, Stroke::new(1.0, p.line));
+        painter.hline(head.x_range(), head.bottom() - HAIRLINE / 2.0, Stroke::new(HAIRLINE, p.line));
         for (i, (column, &(from, to))) in self.columns.iter().zip(lanes).enumerate() {
             let rect = Rect::from_x_y_ranges(from..=to, head.y_range());
             let shown = rect.intersect(head);
@@ -301,8 +313,7 @@ impl<'a> Table<'a> {
                     color = p.text;
                 }
                 if r.has_focus() {
-                    let ring = Stroke::new(1.5, p.accent);
-                    painter.add(t.surface(shown.shrink(2.0), t.style.corner, Color32::TRANSPARENT, ring));
+                    painter.add(t.surface(shown.shrink(2.0), t.style.corner, Color32::TRANSPARENT, t.ring()));
                 }
                 if r.clicked() {
                     **sort = Some(Sort { column: i, descending: order.is_some_and(|s| !s.descending) });
@@ -311,17 +322,16 @@ impl<'a> Table<'a> {
             }
 
             let pad = pad(t);
-            let arrow = if order.is_some() { 14.0 } else { 0.0 };
-            let text = line(ui, t.caption(&column.title), t.caption_font(), color, rect.width() - 2.0 * pad - arrow);
+            let room = if order.is_some() { t.scaled(ARROW_ROOM) } else { 0.0 };
+            let text = line(ui, t.caption(&column.title), t.caption_font(), color, rect.width() - 2.0 * pad - room);
             let (size, y) = (text.size(), rect.center().y);
             let start = if column.right { to - pad - size.x } else { from + pad };
             painter.galley(pos2(start, y - size.y / 2.0), text, color);
             if let Some(order) = order {
                 // On the side where the text ends, or before it when it ends at the edge.
-                let c = pos2(if column.right { start - 9.0 } else { start + size.x + 9.0 }, y);
-                let tip = if order.descending { 2.0 } else { -2.0 };
-                let points = vec![c + vec2(-4.0, -tip), c + vec2(0.0, tip), c + vec2(4.0, -tip)];
-                painter.add(Shape::line(points, Stroke::new(1.5, p.accent)));
+                let away = t.scaled(ARROW_AT);
+                let c = pos2(if column.right { start - away } else { start + size.x + away }, y);
+                painter.add(arrow(t, c, if order.descending { Vec2::DOWN } else { Vec2::UP }, p.accent));
             }
 
             let edge = Rect::from_x_y_ranges(to - EDGE..=to, head.y_range()).intersect(head);
@@ -333,10 +343,10 @@ impl<'a> Table<'a> {
                 } else if r.dragged()
                     && let Some(at) = r.interact_pointer_pos()
                 {
-                    dragged[i] = Some((at.x + EDGE / 2.0 - from).max(NARROWEST));
+                    dragged[i] = Some((at.x + EDGE / 2.0 - from).max(column.width.unwrap_or(NARROWEST).min(NARROWEST)));
                 }
                 if r.hovered() || r.dragged() {
-                    painter.vline(to - 1.0, head.shrink(5.0).y_range(), Stroke::new(2.0, p.accent));
+                    painter.vline(to - THICK / 2.0, head.shrink(EDGE_IN).y_range(), Stroke::new(THICK, p.accent));
                 }
             }
         }
@@ -370,28 +380,23 @@ fn back(ui: &Ui, t: &Theme, rect: Rect, index: usize, chosen: bool, lit: bool, f
     let (p, painter) = (&t.palette, ui.painter());
     match t.style.rows {
         Rows::Stripes if index % 2 == 1 => {
-            painter.add(Shape::rect_filled(rect, 0.0, p.text.gamma_multiply(0.04)));
+            painter.add(Shape::rect_filled(rect, 0.0, p.text.gamma_multiply(STRIPE)));
         }
         Rows::Lines => {
-            painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, mix(t.card_fill(), p.line, 0.6)));
+            painter.hline(rect.x_range(), rect.bottom() - HAIRLINE / 2.0, Stroke::new(HAIRLINE, mix(t.card_fill(), p.line, RULE)));
         }
         _ => {}
     }
     if chosen || lit {
-        let fill = if chosen { selected(t) } else { p.text.gamma_multiply(0.06) };
-        let edge = if focus { Stroke::new(1.5, p.accent) } else { Stroke::NONE };
+        let fill = if chosen { t.highlight(p.accent) } else { p.text.gamma_multiply(LIT * t.hover()) };
+        let edge = if focus { t.ring() } else { Stroke::NONE };
         painter.add(t.surface(rect.shrink2(vec2(0.0, 1.0)), t.style.corner, fill, edge));
     }
 }
 
-/// Behind a selected row.
-pub(crate) fn selected(t: &Theme) -> Color32 {
-    t.palette.accent.gamma_multiply(0.22)
-}
-
 /// Space between the edge of a cell and its contents.
 fn pad(t: &Theme) -> f32 {
-    t.padding().x.min(12.0)
+    t.padding().x.min(t.scaled(PAD))
 }
 
 /// Text on one line, with an ellipsis when it does not fit.
@@ -416,7 +421,7 @@ pub struct TableRow<'a> {
     /// The first text, which names the row for a screen reader.
     name: Option<String>,
     response: Response,
-    between: egui::Vec2,
+    between: Vec2,
 }
 
 impl TableRow<'_> {
@@ -446,7 +451,7 @@ impl TableRow<'_> {
         let inside = UiBuilder::new().scope_id(self.id.with(("cell", self.index, column))).max_rect(rect).layout(layout);
         let mut ui = self.ui.new_child(inside);
         // Room for the focus ring of what is inside.
-        ui.shrink_clip_rect(rect.expand2(vec2(4.0, 2.0)));
+        ui.shrink_clip_rect(rect.expand2(FOCUS_ROOM));
         ui.spacing_mut().item_spacing = self.between;
         // A click on a label selects the row, not the text.
         ui.style_mut().interaction.selectable_labels = false;

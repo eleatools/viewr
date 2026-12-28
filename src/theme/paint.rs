@@ -1,10 +1,59 @@
 //! The shapes components share, and egui's own widgets in the theme's colours.
 
-use super::{Field, Theme, mix};
-use egui::{Color32, CornerRadius, FontId, Painter, Rect, Shape, Stroke, StrokeKind, TextStyle, pos2, vec2};
+use super::{Field, Style, Theme, mix, usable};
+use egui::{Color32, CornerRadius, FontId, Id, Margin, Painter, Rect, Shape, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2};
+
+/// The thinnest line, and one that is to stand out.
+pub(crate) const HAIRLINE: f32 = 1.0;
+pub(crate) const THICK: f32 = 2.0;
+/// Sizes of egui's text styles, as a part of ordinary text.
+const SMALL: f32 = 0.85;
+const HEADING: f32 = 1.37;
+const MONO: f32 = 0.96;
+/// How strong a highlight is behind text that is itself coloured, or behind what is chosen but not under the pointer.
+const FAINT: f32 = 6.0 / 11.0;
+/// How far a widget of egui moves to the accent under the pointer.
+const EGUI_HOVER: f32 = 0.15;
+/// A cut corner takes at most a side divided by this.
+const CUT: f32 = 3.0;
+/// How strongly a field is filled, by its style.
+const FILLED: f32 = 0.07;
+const UNDERLINED: f32 = 0.05;
+/// How dark the edge of a sunk field is, in a dark and a light palette, and how much of it shows.
+const SUNK: [f32; 2] = [0.6, 0.22];
+const SUNK_DEPTH: f32 = 2.0;
+/// The height of the side of a key and how dark it is.
+const KEY_SIDE: f32 = 3.0;
+const KEY_SHADE: f32 = 0.4;
+/// Cards and lists are rounder than controls.
+const CARD_CORNER: f32 = 1.5;
+/// How dark shadows are in a dark and a light palette, and the least blur under what floats.
+const SHADOW: [f32; 2] = [90.0, 38.0];
+const LIST_BLUR: u8 = 8;
+const DIALOG_BLUR: u8 = 24;
+/// How far a card without a border moves from the panel's colour to the raised one.
+const CARD_FILL: f32 = 0.6;
+/// The space between a component and the line that shows it has the keyboard.
+const FOCUS_ROOM: f32 = 3.0;
+/// The tab on the top edge of a card: where it starts and ends, and its height.
+const TAB: [f32; 3] = [22.0, 56.0, 3.0];
+/// The marks on the bottom edge: how many, where they start, how far apart, their size and their strength.
+const HATCHES: usize = 4;
+const HATCH: [f32; 4] = [8.0, 5.0, 4.0, 0.7];
+
+/// Space inside something, as egui takes it.
+pub(crate) fn margin(x: f32, y: f32) -> Margin {
+    let whole = |v: f32| v.clamp(0.0, f32::from(i8::MAX)) as i8;
+    Margin::symmetric(whole(x), whole(y))
+}
 
 fn round(corner: f32) -> CornerRadius {
-    CornerRadius::same(corner.clamp(0.0, 255.0) as u8)
+    CornerRadius::same(corner.clamp(0.0, f32::from(u8::MAX)) as u8)
+}
+
+/// The first in a dark palette, the second in a light one.
+fn by(dark: bool, [in_dark, in_light]: [f32; 2]) -> f32 {
+    if dark { in_dark } else { in_light }
 }
 
 /// What a surface that holds others is.
@@ -35,9 +84,9 @@ impl Theme {
         v.error_fg_color = p.error;
         v.weak_text_color = Some(p.muted);
         v.selection.bg_fill = p.selection;
-        v.selection.stroke = Stroke::new(1.0, p.text);
+        v.selection.stroke = Stroke::new(HAIRLINE, p.text);
         v.slider_trailing_fill = true;
-        let hover = mix(p.raised, p.accent, 0.15);
+        let hover = mix(p.raised, p.accent, EGUI_HOVER * self.hover());
         let w = &mut v.widgets;
         for (w, fill, edge) in [
             (&mut w.noninteractive, p.panel, p.line),
@@ -54,7 +103,7 @@ impl Theme {
             w.expansion = 0.0;
         }
         // Lines between things stay visible in a style without borders.
-        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, p.line);
+        v.widgets.noninteractive.bg_stroke = Stroke::new(HAIRLINE, p.line);
         // egui draws check boxes and slider tracks with this; they must stand out from the panel.
         v.widgets.inactive.bg_fill = p.line;
         s.visuals = v;
@@ -65,18 +114,18 @@ impl Theme {
         s.spacing.scroll.floating_allocated_width = s.spacing.scroll.bar_width + s.spacing.scroll.bar_inner_margin;
         let (text, mono, size) = (&self.fonts.text, &self.fonts.mono, self.text_size);
         s.text_styles = [
-            (TextStyle::Small, FontId::new(size * 0.85, text.clone())),
+            (TextStyle::Small, FontId::new(size * SMALL, text.clone())),
             (TextStyle::Body, FontId::new(size, text.clone())),
             (TextStyle::Button, FontId::new(size, text.clone())),
-            (TextStyle::Heading, FontId::new(size * 1.37, text.clone())),
-            (TextStyle::Monospace, FontId::new(size * 0.96, mono.clone())),
+            (TextStyle::Heading, FontId::new(size * HEADING, text.clone())),
+            (TextStyle::Monospace, FontId::new(size * MONO, mono.clone())),
         ]
         .into();
     }
 
     /// The body of something, with the style's kind of corners.
     pub(crate) fn surface(&self, rect: Rect, corner: f32, fill: Color32, edge: Stroke) -> Shape {
-        let cut = self.style.cut.min(rect.height() / 3.0).min(rect.width() / 3.0);
+        let cut = self.style.cut.min(rect.height() / CUT).min(rect.width() / CUT);
         if cut > 0.0 {
             let r = rect.shrink(edge.width / 2.0);
             let points = vec![
@@ -98,16 +147,16 @@ impl Theme {
     pub(crate) fn field(&self, rect: Rect, edge: Option<Color32>) -> Shape {
         let (p, s) = (&self.palette, &self.style);
         match s.field {
-            Field::Boxed => self.surface(rect, s.corner, p.bg, Stroke::new(s.border.max(1.0), edge.unwrap_or(p.line))),
+            Field::Boxed => self.surface(rect, s.corner, p.bg, Stroke::new(self.border(), edge.unwrap_or(p.line))),
             Field::Filled => {
-                let ring = edge.map_or(Stroke::NONE, |c| Stroke::new(1.5, c));
-                self.surface(rect, s.corner, p.text.gamma_multiply(0.07), ring)
+                let ring = edge.map_or(Stroke::NONE, |c| Stroke::new(self.ring().width, c));
+                self.surface(rect, s.corner, p.text.gamma_multiply(FILLED), ring)
             }
             Field::Sunk => {
                 // The edge above is in shadow, and shows over the top of the floor.
-                let shade = mix(p.bg, Color32::BLACK, if p.dark { 0.6 } else { 0.22 });
-                let floor = Rect::from_min_max(rect.min + vec2(0.0, 2.0), rect.max);
-                let ring = Stroke::new(if edge.is_some() { 1.5 } else { 1.0 }, edge.unwrap_or(p.line));
+                let shade = mix(p.bg, Color32::BLACK, by(p.dark, SUNK));
+                let floor = Rect::from_min_max(rect.min + vec2(0.0, SUNK_DEPTH), rect.max);
+                let ring = Stroke::new(if edge.is_some() { self.ring().width } else { HAIRLINE }, edge.unwrap_or(p.line));
                 Shape::Vec(vec![
                     self.surface(rect, s.corner, shade, Stroke::NONE),
                     self.surface(floor, s.corner, p.bg, Stroke::NONE),
@@ -115,9 +164,9 @@ impl Theme {
                 ])
             }
             Field::Underlined => {
-                let line = Stroke::new(if edge.is_some() { 2.0 } else { 1.0 }, edge.unwrap_or(p.muted));
+                let line = Stroke::new(if edge.is_some() { THICK } else { HAIRLINE }, edge.unwrap_or(p.muted));
                 Shape::Vec(vec![
-                    Shape::rect_filled(rect, 0.0, p.accent.gamma_multiply(0.05)),
+                    Shape::rect_filled(rect, 0.0, p.accent.gamma_multiply(UNDERLINED)),
                     Shape::line_segment([rect.left_bottom(), rect.right_bottom()], line),
                 ])
             }
@@ -126,11 +175,10 @@ impl Theme {
 
     /// A key: its face and, below it, the side it goes down by while `pressed`. Returns the face.
     pub(crate) fn key(&self, painter: &Painter, rect: Rect, fill: Color32, pressed: bool) -> Rect {
-        let side = 3.0;
-        let face = Rect::from_min_max(rect.min, rect.max - vec2(0.0, side));
-        let below = face.translate(vec2(0.0, side));
+        let face = Rect::from_min_max(rect.min, rect.max - vec2(0.0, KEY_SIDE));
+        let below = face.translate(vec2(0.0, KEY_SIDE));
         let face = if pressed { below } else { face };
-        painter.add(self.surface(below, self.style.corner, mix(fill, Color32::BLACK, 0.4), Stroke::NONE));
+        painter.add(self.surface(below, self.style.corner, mix(fill, Color32::BLACK, KEY_SHADE), Stroke::NONE));
         painter.add(self.surface(face, self.style.corner, fill, Stroke::NONE));
         face
     }
@@ -138,32 +186,32 @@ impl Theme {
     /// The body of a surface that holds others.
     pub(crate) fn card(&self, rect: Rect, body: Body) -> Shape {
         let (p, s) = (&self.palette, &self.style);
-        let corner = s.corner * 1.5;
+        let corner = s.corner * CARD_CORNER;
         let mut out = Vec::new();
         let blur = match body {
             Body::Card => s.shadow,
-            Body::List => s.shadow.max(8),
-            Body::Dialog => s.shadow.max(24),
+            Body::List => s.shadow.max(LIST_BLUR),
+            Body::Dialog => s.shadow.max(DIALOG_BLUR),
         };
         if blur > 0 {
-            let color = Color32::from_black_alpha(if p.dark { 90 } else { 38 });
-            let shadow = egui::Shadow { offset: [0, (blur / 4) as i8], blur, spread: 0, color };
-            out.push(shadow.as_shape(rect, round(corner)).into());
+            out.push(self.shadow(blur, by(p.dark, SHADOW)).as_shape(rect, round(corner)).into());
         }
         // A list can lie on a card, so it is lighter and outlined in every style.
         let (fill, border) = match body {
             Body::Card => (self.card_fill(), s.border),
-            Body::List => (p.raised, s.border.max(1.0)),
-            Body::Dialog => (self.card_fill(), s.border.max(1.0)),
+            Body::List => (p.raised, self.border()),
+            Body::Dialog => (self.card_fill(), self.border()),
         };
         out.push(self.surface(rect, corner, fill, Stroke::new(border, p.line)));
         if s.ornaments {
-            let y = rect.top() + 1.5;
-            out.push(Shape::line_segment([pos2(rect.left() + 22.0, y), pos2(rect.left() + 56.0, y)], Stroke::new(3.0, p.accent)));
-            for i in 0..4 {
-                let x = rect.left() + 8.0 + i as f32 * 5.0;
-                let line = [pos2(x, rect.bottom() - 2.0), pos2(x + 4.0, rect.bottom() - 6.0)];
-                out.push(Shape::line_segment(line, Stroke::new(1.0, p.accent.gamma_multiply(0.7))));
+            let [from, to, height] = TAB;
+            let y = rect.top() + height / 2.0;
+            out.push(Shape::line_segment([pos2(rect.left() + from, y), pos2(rect.left() + to, y)], Stroke::new(height, p.accent)));
+            let [from, apart, size, strength] = HATCH;
+            for i in 0..HATCHES {
+                let x = rect.left() + from + i as f32 * apart;
+                let line = [pos2(x, rect.bottom() - THICK), pos2(x + size, rect.bottom() - THICK - size)];
+                out.push(Shape::line_segment(line, Stroke::new(HAIRLINE, p.accent.gamma_multiply(strength))));
             }
         }
         Shape::Vec(out)
@@ -172,10 +220,9 @@ impl Theme {
     /// A small note floating above the rest.
     pub(crate) fn floating(&self, rect: Rect) -> Shape {
         let (p, corner) = (&self.palette, self.style.corner);
-        let color = Color32::from_black_alpha(if p.dark { 90 } else { 38 });
-        let shadow = egui::Shadow { offset: [0, 2], blur: 8, spread: 0, color };
+        let shadow = self.shadow(LIST_BLUR, by(p.dark, SHADOW));
         // Always outlined, since it can lie on a card of the same colour.
-        let body = self.surface(rect, corner, p.raised, Stroke::new(1.0, p.line));
+        let body = self.surface(rect, corner, p.raised, Stroke::new(HAIRLINE, p.line));
         Shape::Vec(vec![shadow.as_shape(rect, round(corner)).into(), body])
     }
 
@@ -187,13 +234,49 @@ impl Theme {
         } else if self.style.border > 0.0 {
             p.panel
         } else {
-            mix(p.panel, p.raised, 0.6)
+            mix(p.panel, p.raised, CARD_FILL)
         }
+    }
+
+    /// The width of a border that is there in every style.
+    pub(crate) fn border(&self) -> f32 {
+        self.style.border.max(HAIRLINE)
+    }
+
+    /// A shadow with this blur, `dark` being how dark it is up to 255.
+    pub(crate) fn shadow(&self, blur: u8, dark: f32) -> egui::Shadow {
+        let color = Color32::from_black_alpha((dark * usable(self.style.shadow_strength).unwrap_or(1.0)).round() as u8);
+        egui::Shadow { offset: [0, (blur / 4) as i8], blur, spread: 0, color }
+    }
+
+    /// The line around what has the keyboard.
+    pub(crate) fn ring(&self) -> Stroke {
+        Stroke::new(usable(self.style.focus).unwrap_or(THICK), self.palette.accent)
+    }
+
+    /// Behind a row that is chosen or under the pointer, in the accent or another colour.
+    pub(crate) fn highlight(&self, color: Color32) -> Color32 {
+        color.gamma_multiply(self.strength())
+    }
+    /// The same, less strong.
+    pub(crate) fn faint(&self, color: Color32) -> Color32 {
+        color.gamma_multiply(self.strength() * FAINT)
+    }
+    fn strength(&self) -> f32 {
+        usable(self.style.highlight).unwrap_or(Style::SOFT.highlight).min(1.0)
+    }
+
+    /// How strongly components light up under the pointer.
+    pub(crate) fn hover(&self) -> f32 {
+        usable(self.style.hover).unwrap_or(1.0)
+    }
+    /// The same on the way there and back, `over` being whether the pointer is over this one.
+    pub(crate) fn lit(&self, ui: &Ui, id: Id, over: bool) -> f32 {
+        ui.ctx().animate_bool(id, over) * self.hover()
     }
 
     /// Marks the component that has the keyboard.
     pub(crate) fn focus_ring(&self, painter: &Painter, rect: Rect) {
-        let ring = Stroke::new(1.5, self.palette.accent);
-        painter.add(self.surface(rect.expand(3.0), self.style.corner + 3.0, Color32::TRANSPARENT, ring));
+        painter.add(self.surface(rect.expand(FOCUS_ROOM), self.style.corner + FOCUS_ROOM, Color32::TRANSPARENT, self.ring()));
     }
 }

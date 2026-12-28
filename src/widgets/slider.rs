@@ -1,6 +1,6 @@
 //! A value picked along a line.
 
-use crate::theme::{Overrides, mix};
+use crate::theme::{Overrides, THICK, mix};
 use egui::{EventFilter, Key, Modifiers, Rect, Response, Sense, Stroke, Ui, Vec2, WidgetInfo, emath::Numeric, pos2, vec2};
 use std::ops::RangeInclusive;
 
@@ -21,8 +21,15 @@ pub struct Slider<'a, N> {
 
 component!(['a, N: Numeric] Slider<'a, N>);
 
-/// Space for the handle.
-const HANDLE: f32 = 16.0;
+/// The handle where corners are square, as a part of the round one.
+const NARROW: Vec2 = vec2(0.625, 1.125);
+/// Half the height of the line, and how far the part ahead of the handle is from the panel's colour to that of text.
+const TRACK: f32 = 2.0;
+const AHEAD: f32 = 0.2;
+/// How far the handle moves to the accent under the pointer.
+const LIT: f32 = 0.5;
+/// How many presses of a key go from one end to the other without steps.
+const PRESSES: f64 = 100.0;
 
 /// The value nearest to `v` that is in the range and on a step.
 fn settle(v: f64, low: f64, high: f64, step: Option<f64>) -> f64 {
@@ -57,9 +64,10 @@ impl<'a, N: Numeric> Slider<'a, N> {
         let (low, high) = (range.start().to_f64(), range.end().to_f64());
         let usable = low.is_finite() && high.is_finite() && low < high;
         over.show(ui, |ui, t| {
-            let width = width.unwrap_or_else(|| ui.available_width()).max(2.0 * HANDLE);
+            let grip = t.size(|s| s.handle);
+            let width = width.unwrap_or_else(|| ui.available_width()).max(2.0 * grip);
             let (rect, mut r) = ui.allocate_exact_size(vec2(width, t.control_height()), Sense::click_and_drag());
-            let (left, length) = (rect.left() + HANDLE / 2.0, width - HANDLE);
+            let (left, length) = (rect.left() + grip / 2.0, width - grip);
             let before = value.to_f64();
             let mut now = before;
             if usable {
@@ -74,7 +82,7 @@ impl<'a, N: Numeric> Slider<'a, N> {
                     let moves = count(Key::ArrowRight) - count(Key::ArrowLeft);
                     if moves != 0.0 {
                         let from = if now.is_finite() { now } else { low };
-                        now = settle(from + moves * step.unwrap_or((high - low) / 100.0), low, high, step);
+                        now = settle(from + moves * step.unwrap_or((high - low) / PRESSES), low, high, step);
                     }
                 }
             }
@@ -87,16 +95,17 @@ impl<'a, N: Numeric> Slider<'a, N> {
             if ui.is_rect_visible(rect) {
                 let part = if usable && now.is_finite() { ((now - low) / (high - low)).clamp(0.0, 1.0) as f32 } else { 0.0 };
                 let (p, y, x) = (&t.palette, rect.center().y, left + part * length);
-                let round = t.style.corner.min(2.0);
-                let track = |from: f32, to: f32| Rect::from_min_max(pos2(from, y - 2.0), pos2(to, y + 2.0));
-                ui.painter().rect_filled(track(left, left + length), round, mix(p.panel, p.text, 0.2));
+                let half = t.scaled(TRACK);
+                let round = t.style.corner.min(half);
+                let track = |from: f32, to: f32| Rect::from_min_max(pos2(from, y - half), pos2(to, y + half));
+                ui.painter().rect_filled(track(left, left + length), round, mix(p.panel, p.text, AHEAD));
                 ui.painter().rect_filled(track(left, x), round, p.accent);
-                let hover = ui.ctx().animate_bool(r.id, r.hovered() || r.dragged());
+                let hover = t.lit(ui, r.id, r.hovered() || r.dragged());
                 // A narrow handle where corners are square, a round one where they are not.
-                let size = if t.style.corner * 2.0 >= HANDLE { Vec2::splat(HANDLE) } else { vec2(10.0, 18.0) };
+                let size = if t.style.corner * 2.0 >= grip { Vec2::splat(grip) } else { grip * NARROW };
                 let handle = Rect::from_center_size(pos2(x, y), size);
-                let edge = Stroke::new(2.0, p.accent);
-                ui.painter().add(t.surface(handle, t.style.corner, mix(p.panel, p.accent, 0.5 * hover), edge));
+                let edge = Stroke::new(THICK, p.accent);
+                ui.painter().add(t.surface(handle, t.style.corner, mix(p.panel, p.accent, LIT * hover), edge));
                 if r.has_focus() {
                     t.focus_ring(ui.painter(), handle);
                 }

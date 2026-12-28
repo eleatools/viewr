@@ -15,11 +15,12 @@ Card::new("Project").show(ui, |ui| {
 
 ## Themes
 
-A theme is a style, a palette, a density and fonts. Every style works with every palette, comfortable or compact.
+A theme is a style, a palette, a density, fonts and sizes. Every style works with every palette, comfortable or compact.
 
 - **Styles:** Soft, Plain, Technical, Outline and Raised, or your own made from one of them.
 - **Palettes:** Mono, Teal, Field and Brick, each dark and light, or your own from three colours.
 - **Fonts:** IBM Plex, Inter with JetBrains Mono, egui's, or your own.
+- **Sizes:** how wide a dialog or a sidebar is, how high a list gets, and so on, each with a default you can change.
 
 A theme applies to the app, to a section, or to one component, and the nearest one wins:
 

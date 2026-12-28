@@ -1,0 +1,80 @@
+//! Lengths that hold wherever a component has none of its own.
+
+use egui::{Vec2, vec2};
+
+/// The longest a length can be, so that a mistake in one does no harm.
+const LONGEST: f32 = 10_000.0;
+
+/// The sizes components have unless one of them is given its own, in points. Change them for the whole app or for a section:
+///
+/// ```
+/// use viewr::Theme;
+/// let theme = Theme::default().sizes(|s| {
+///     s.dialog_width = 520.0;
+///     s.list_height = 500.0;
+/// });
+/// ```
+///
+/// A size that is not a number, or is below 0, counts as the default.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct Sizes {
+    /// The narrowest a [`Menu`](crate::Menu) gets.
+    pub menu_width: f32,
+    /// The tallest a list or a menu gets before it scrolls.
+    pub list_height: f32,
+    /// The widest a tooltip gets.
+    pub tooltip_width: f32,
+    /// The width of a [`Dialog`](crate::Dialog).
+    pub dialog_width: f32,
+    /// The tallest the detail of a dialog gets before it scrolls.
+    pub detail_height: f32,
+    /// The width of a [`Sidebar`](crate::Sidebar) until the user drags its edge.
+    pub sidebar_width: f32,
+    /// The widest a notice gets.
+    pub notice_width: f32,
+    /// The narrowest a [`Column`](crate::Column) without a width gets.
+    pub column_width: f32,
+    /// The size of a check box and of a radio button.
+    pub mark: f32,
+    /// The size of a switch.
+    pub switch: Vec2,
+    /// The size of the handle of a slider.
+    pub handle: f32,
+    /// The height of a progress bar.
+    pub progress: f32,
+}
+
+impl Sizes {
+    /// The sizes of a new theme.
+    pub const DEFAULT: Self = Self {
+        menu_width: 180.0,
+        list_height: 320.0,
+        tooltip_width: 280.0,
+        dialog_width: 420.0,
+        detail_height: 140.0,
+        sidebar_width: 220.0,
+        notice_width: 340.0,
+        column_width: 80.0,
+        mark: 18.0,
+        switch: vec2(36.0, 20.0),
+        handle: 16.0,
+        progress: 10.0,
+    };
+
+    /// One of the sizes, or its default when it is of no use.
+    pub(crate) fn get(&self, which: impl Fn(&Self) -> f32) -> f32 {
+        usable(which(self)).unwrap_or_else(|| which(&Self::DEFAULT))
+    }
+}
+
+/// A length that can be drawn with.
+pub(crate) fn usable(length: f32) -> Option<f32> {
+    (length >= 0.0).then(|| length.min(LONGEST))
+}
+
+impl Default for Sizes {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}

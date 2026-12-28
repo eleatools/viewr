@@ -38,6 +38,15 @@ pub struct Palette {
     pub error: Color32,
 }
 
+/// How far the colours worked out for a palette of one's own are from the background to the text, or to white in a light one.
+const DARK_SURFACES: [f32; 2] = [0.035, 0.08];
+const LIGHT_SURFACES: [f32; 2] = [0.6, 0.95];
+const LINE: f32 = 0.18;
+/// How far quieter text is from the text to the background.
+const MUTED: f32 = 0.3;
+/// How far a selection is from the panel to the accent.
+const SELECTION: f32 = 0.3;
+
 const fn hex(v: u32) -> Color32 {
     Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
 }
@@ -130,9 +139,9 @@ impl Palette {
     pub fn new(name: impl Into<Cow<'static, str>>, bg: Color32, text: Color32, accent: Color32) -> Self {
         let dark = contrast(text, Color32::BLACK) > contrast(bg, Color32::BLACK);
         let base = if dark { Self::MONO_DARK } else { Self::MONO_LIGHT };
-        let (panel, raised) =
-            if dark { (mix(bg, text, 0.035), mix(bg, text, 0.08)) } else { (mix(bg, Color32::WHITE, 0.6), mix(bg, Color32::WHITE, 0.95)) };
-        Self { name: name.into(), bg, panel, raised, line: mix(bg, text, 0.18), text, muted: mix(text, bg, 0.3), ..base }
+        let (towards, surfaces) = if dark { (text, DARK_SURFACES) } else { (Color32::WHITE, LIGHT_SURFACES) };
+        let [panel, raised] = surfaces.map(|part| mix(bg, towards, part));
+        Self { name: name.into(), bg, panel, raised, line: mix(bg, text, LINE), text, muted: mix(text, bg, MUTED), ..base }
             .with_accent(accent)
     }
 
@@ -140,7 +149,7 @@ impl Palette {
     pub fn with_accent(mut self, accent: Color32) -> Self {
         self.accent = accent;
         self.on_accent = readable_on(accent);
-        self.selection = mix(self.panel, accent, 0.3);
+        self.selection = mix(self.panel, accent, SELECTION);
         self
     }
 }

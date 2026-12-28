@@ -4,19 +4,35 @@ mod fonts;
 mod paint;
 mod palette;
 mod scope;
+mod sizes;
 mod style;
 
 pub use fonts::Fonts;
-pub(crate) use paint::Body;
+pub(crate) use paint::{Body, HAIRLINE, THICK, margin};
 pub use palette::Palette;
 #[cfg(test)]
 pub(crate) use palette::contrast;
 pub(crate) use palette::{mix, readable_on};
 pub(crate) use scope::{Overrides, carry};
 pub use scope::{install, theme, theme_scope};
+pub use sizes::Sizes;
+pub(crate) use sizes::usable;
 pub use style::{Bar, Field, Fill, Rows, Style, TabBar};
 
 use egui::{Color32, FontId, Vec2, vec2};
+
+/// The size of ordinary text, which the sizes of everything else are made for, and the sizes it can have.
+const TEXT_SIZE: f32 = 13.5;
+const TEXT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=40.0;
+/// Monospace capitals look larger than other text, so captions in them are smaller.
+const CAPS: f32 = 0.89;
+/// The height of a line for text of size 1.
+pub(crate) const LINE: f32 = 1.3;
+/// How much of the style's room is left when compact.
+const COMPACT_PADDING: Vec2 = vec2(0.7, 0.6);
+const COMPACT_GAP: f32 = 0.7;
+const COMPACT_CARD: f32 = 0.75;
+const COMPACT_HEIGHT: f32 = 0.8;
 
 /// How much room components take, in any style.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -29,7 +45,7 @@ pub enum Density {
     Compact,
 }
 
-/// A style, a palette, a density and fonts. Each can be replaced without touching the others.
+/// A style, a palette, a density, fonts and sizes. Each can be replaced without touching the others.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Theme {
@@ -41,6 +57,8 @@ pub struct Theme {
     pub density: Density,
     /// The typefaces.
     pub fonts: Fonts,
+    /// The sizes of components that are given none of their own.
+    pub sizes: Sizes,
     /// Size of ordinary text in points. Other sizes are set in proportion to it.
     pub text_size: f32,
 }
@@ -55,7 +73,7 @@ impl Default for Theme {
 impl Theme {
     /// A theme with the default fonts.
     pub fn new(style: Style, palette: Palette) -> Self {
-        Self { style, palette, density: Density::default(), fonts: Fonts::default(), text_size: 13.5 }
+        Self { style, palette, density: Density::default(), fonts: Fonts::default(), sizes: Sizes::DEFAULT, text_size: TEXT_SIZE }
     }
     /// Replaces the style.
     pub fn style(mut self, style: Style) -> Self {
@@ -82,9 +100,14 @@ impl Theme {
         self.fonts = fonts;
         self
     }
+    /// Changes some of the sizes that components have unless they are given their own.
+    pub fn sizes(mut self, change: impl FnOnce(&mut Sizes)) -> Self {
+        change(&mut self.sizes);
+        self
+    }
     /// Sets the size of ordinary text, from 8 to 40 points.
     pub fn text_size(mut self, points: f32) -> Self {
-        self.text_size = if points.is_finite() { points.clamp(8.0, 40.0) } else { 13.5 };
+        self.text_size = if points.is_finite() { points.clamp(*TEXT_SIZES.start(), *TEXT_SIZES.end()) } else { TEXT_SIZE };
         self
     }
 
@@ -94,11 +117,19 @@ impl Theme {
     }
     /// The font of captions: the text of buttons and the titles of cards.
     pub fn caption_font(&self) -> FontId {
-        if self.style.caps { FontId::new(self.text_size * 0.89, self.fonts.mono.clone()) } else { self.text_font() }
+        if self.style.caps { FontId::new(self.text_size * CAPS, self.fonts.mono.clone()) } else { self.text_font() }
     }
     /// A caption as the style writes it.
     pub(crate) fn caption(&self, text: &str) -> String {
         if self.style.caps { text.to_uppercase() } else { text.to_owned() }
+    }
+    /// One of the sizes that hold for every component.
+    pub(crate) fn size(&self, which: impl Fn(&Sizes) -> f32) -> f32 {
+        self.scaled(self.sizes.get(which))
+    }
+    /// A length in a drawing.
+    pub(crate) fn scaled(&self, length: f32) -> f32 {
+        length
     }
     /// A length of the style, or this part of it when compact.
     fn room(&self, length: f32, part: f32) -> f32 {
@@ -106,18 +137,18 @@ impl Theme {
     }
     /// The space between the edge of a control and its text.
     pub fn padding(&self) -> Vec2 {
-        vec2(self.room(self.style.padding.x, 0.7), self.room(self.style.padding.y, 0.6))
+        vec2(self.room(self.style.padding.x, COMPACT_PADDING.x), self.room(self.style.padding.y, COMPACT_PADDING.y))
     }
     /// The space between components.
     pub fn gap(&self) -> f32 {
-        self.room(self.style.gap, 0.7)
+        self.room(self.style.gap, COMPACT_GAP)
     }
     /// The space between the edge of a card and its contents.
     pub fn card_padding(&self) -> f32 {
-        self.room(self.style.card_padding, 0.75)
+        self.room(self.style.card_padding, COMPACT_CARD)
     }
     /// The height of a control, which is more than the style's when the text needs it.
     pub fn control_height(&self) -> f32 {
-        self.room(self.style.height, 0.8).max(self.text_size * 1.3 + 2.0 * self.padding().y)
+        self.room(self.style.height, COMPACT_HEIGHT).max(self.text_size * LINE + 2.0 * self.padding().y)
     }
 }

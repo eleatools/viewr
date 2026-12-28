@@ -1,8 +1,14 @@
 //! The parts of a window: bars and sidebars along its edges, and the page between them.
 
-use crate::theme::{Overrides, Theme, theme, theme_scope};
-use egui::{Align, Context, Frame, Id, Layout, Margin, Panel, Rect, ScrollArea, Stroke, Ui, vec2};
+use crate::theme::{LINE, Overrides, Theme, margin, theme, theme_scope, usable};
+use egui::{Align, Context, Frame, Id, Layout, Panel, Rect, ScrollArea, Stroke, Ui, Vec2, vec2};
 use std::sync::Arc;
+
+/// Space around the contents of a status bar, and how much higher than a line of text it is inside.
+const STATUS_MARGIN: Vec2 = vec2(12.0, 3.0);
+const STATUS_ROOM: f32 = 2.0;
+/// The narrowest a sidebar can be dragged, unless its own width is less.
+const NARROWEST: f32 = 80.0;
 
 /// Draws something along an edge of the window, `line` being where it meets the rest, with the theme `t` inside.
 pub(super) fn edge<R>(
@@ -35,7 +41,7 @@ pub(super) fn edge<R>(
 }
 
 /// A side of something.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Side {
     Left,
     Right,
@@ -80,8 +86,8 @@ impl StatusBar {
     pub fn show<R>(self, ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
         let t = self.over.on(theme(ui));
         let (out, rect) = edge(Panel::bottom("viewr.status_bar").resizable(false), ui, None, &t, Side::Top, |ui| {
-            Frame::NONE.inner_margin(Margin::symmetric(12, 3)).show(ui, |ui| {
-                let row = vec2(ui.available_width(), (t.text_size * 1.3).ceil() + 2.0);
+            Frame::NONE.inner_margin(margin(t.scaled(STATUS_MARGIN.x), t.scaled(STATUS_MARGIN.y))).show(ui, |ui| {
+                let row = vec2(ui.available_width(), (t.text_size * LINE).ceil() + t.scaled(STATUS_ROOM));
                 ui.spacing_mut().interact_size.y = row.y;
                 // Words are quieter here than on the page.
                 ui.visuals_mut().widgets.noninteractive.fg_stroke.color = t.palette.muted;
@@ -89,21 +95,31 @@ impl StatusBar {
             })
         })
         .expect("a bar that cannot be closed");
-        let (id, bar) = (bar_id(ui.ctx()), (ui.ctx().cumulative_frame_nr(), rect.top()));
-        ui.data_mut(|d| d.insert_temp(id, bar));
+        docked(ui.ctx(), Side::Bottom, rect.top());
         out.inner
     }
 }
 
-fn bar_id(ctx: &Context) -> Id {
-    Id::unique(("viewr.status_bar", ctx.viewport_id()))
+fn bar_id(ctx: &Context, side: Side) -> Id {
+    Id::unique(("viewr.docked", side, ctx.viewport_id()))
 }
 
-/// Where the free part of the window ends: at the status bar when there is one.
-pub(super) fn bottom(ctx: &Context) -> f32 {
-    let (window, id, now) = (ctx.content_rect().bottom(), bar_id(ctx), ctx.cumulative_frame_nr());
-    let bar = ctx.data(|d| d.get_temp::<(u64, f32)>(id));
-    bar.filter(|(frame, _)| frame + 1 >= now).map_or(window, |(_, top)| top.min(window))
+/// Remembers where a bar along this side of the window ends.
+pub(super) fn docked(ctx: &Context, side: Side, at: f32) {
+    let (id, bar) = (bar_id(ctx, side), (ctx.cumulative_frame_nr(), at));
+    ctx.data_mut(|d| d.insert_temp(id, bar));
+}
+
+/// The window without the bars along its top and bottom.
+pub(super) fn free(ctx: &Context) -> Rect {
+    let (mut free, now) = (ctx.content_rect(), ctx.cumulative_frame_nr());
+    let bar = |side| {
+        let id = bar_id(ctx, side);
+        ctx.data(|d| d.get_temp::<(u64, f32)>(id)).filter(|(frame, _)| frame + 1 >= now).map(|(_, at)| at)
+    };
+    free.min.y = bar(Side::Top).map_or(free.min.y, |at| at.max(free.min.y));
+    free.max.y = bar(Side::Bottom).map_or(free.max.y, |at| at.min(free.max.y));
+    free
 }
 
 /// A column along the left or right side of the window, such as for navigation or settings. Draw it before the [`Page`], which
@@ -118,7 +134,7 @@ pub(super) fn bottom(ctx: &Context) -> f32 {
 pub struct Sidebar<'a> {
     id: Id,
     side: Side,
-    width: f32,
+    width: Option<f32>,
     open: Option<&'a mut bool>,
     over: Overrides,
 }
@@ -135,11 +151,11 @@ impl<'a> Sidebar<'a> {
         Self::on(Side::Right, id)
     }
     fn on(side: Side, id: impl std::hash::Hash + std::fmt::Debug) -> Self {
-        Self { id: Id::unique(("viewr.sidebar", id)), side, width: 220.0, open: None, over: Overrides::default() }
+        Self { id: Id::unique(("viewr.sidebar", id)), side, width: None, open: None, over: Overrides::default() }
     }
-    /// The width in points, until the user drags its edge.
+    /// The width in points, instead of the theme's, until the user drags its edge.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = width;
+        self.width = usable(width);
         self
     }
     /// Whether it is open. It slides in and out when this changes, and the user can close it by dragging its edge.
@@ -152,9 +168,9 @@ impl<'a> Sidebar<'a> {
     pub fn show<R>(self, ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> Option<R> {
         let Self { id, side, width, open, over } = self;
         let t = over.on(theme(ui));
-        let width = if width.is_finite() { width.max(80.0) } else { 220.0 };
+        let width = width.unwrap_or_else(|| t.size(|s| s.sidebar_width));
         let (panel, line) = if side == Side::Left { (Panel::left(id), Side::Right) } else { (Panel::right(id), Side::Left) };
-        let panel = panel.resizable(true).drag_to_open(false).default_size(width).min_size(80.0);
+        let panel = panel.resizable(true).drag_to_open(false).default_size(width).min_size(NARROWEST.min(width));
         edge(panel, ui, open, &t, line, |ui| scrolled(ui, &t, id, contents)).map(|(out, _)| out)
     }
 }
@@ -162,11 +178,11 @@ impl<'a> Sidebar<'a> {
 /// Contents that scroll, with the bar at the edge rather than beside them.
 fn scrolled<R>(ui: &mut Ui, t: &Theme, id: Id, contents: impl FnOnce(&mut Ui) -> R) -> R {
     let area = ScrollArea::vertical().id_salt(id).auto_shrink(false);
-    area.show(ui, |ui| margin(ui, t, contents)).inner
+    area.show(ui, |ui| padded(ui, t, contents)).inner
 }
 
-fn margin<R>(ui: &mut Ui, t: &Theme, contents: impl FnOnce(&mut Ui) -> R) -> R {
-    let margin = Margin::same(t.card_padding().clamp(0.0, 127.0) as i8);
+fn padded<R>(ui: &mut Ui, t: &Theme, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let margin = margin(t.card_padding(), t.card_padding());
     let page = |ui: &mut Ui| {
         ui.set_width(ui.available_width());
         contents(ui)
@@ -225,7 +241,7 @@ impl Page {
         let t = over.on(theme(ui));
         let page = egui::CentralPanel::no_frame().frame(Frame::NONE.fill(t.palette.bg));
         let inside = |ui: &mut Ui| {
-            if scrolls { scrolled(ui, &t, Id::unique("viewr.page"), contents) } else { margin(ui, &t, contents) }
+            if scrolls { scrolled(ui, &t, Id::unique("viewr.page"), contents) } else { padded(ui, &t, contents) }
         };
         page.show(ui, |ui| theme_scope(ui, |_| Theme::clone(&t), inside)).inner
     }

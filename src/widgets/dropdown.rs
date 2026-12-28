@@ -1,8 +1,11 @@
 //! A choice from a list that opens.
 
-use super::popup::{Opens, list};
+use super::{
+    marks::{ARROW_ROOM, arrow},
+    popup::{Opens, list},
+};
 use crate::theme::{Overrides, Theme};
-use egui::{Align2, Popup, Pos2, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, text::LayoutJob, text::TextWrapping, vec2};
+use egui::{Align2, Popup, Pos2, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, text::LayoutJob, text::TextWrapping, vec2};
 
 /// A field that opens a list to choose from.
 ///
@@ -20,6 +23,11 @@ pub struct Dropdown<'a, T> {
 }
 
 component!(['a, T: PartialEq + Clone] Dropdown<'a, T>);
+
+/// Space between the arrow and the padding.
+const ARROW_IN: f32 = 2.0;
+/// Space beside the text of an option.
+const OPTION_PAD: f32 = 8.0;
 
 /// Text on one line, shortened to fit.
 fn line(ui: &Ui, t: &Theme, text: String, left: Pos2, width: f32) {
@@ -52,9 +60,9 @@ impl<'a, T: PartialEq + Clone> Dropdown<'a, T> {
             r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, ui.is_enabled(), &shown));
             let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&r));
             ui.painter().add(t.field(rect, (open || r.hovered()).then_some(t.palette.accent)));
-            line(ui, t, shown, rect.left_center() + vec2(pad, 0.0), width - 2.0 * pad - 14.0);
-            let c = pos2(rect.right() - pad - 2.0, rect.center().y);
-            ui.painter().add(super::arrow_down(c, t.palette.muted));
+            line(ui, t, shown, rect.left_center() + vec2(pad, 0.0), width - 2.0 * pad - t.scaled(ARROW_ROOM));
+            let c = pos2(rect.right() - pad - t.scaled(ARROW_IN), rect.center().y);
+            ui.painter().add(arrow(t, c, Vec2::DOWN, t.palette.muted));
             if r.has_focus() {
                 t.focus_ring(ui.painter(), rect);
             }
@@ -80,10 +88,11 @@ fn rows<'o, T: PartialEq>(ui: &mut Ui, t: &Theme, value: &T, options: &'o [T], n
         r.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, ui.is_enabled(), chosen, &label));
         let here = r.hovered() || r.has_focus();
         if here || chosen {
-            let fill = t.palette.accent.gamma_multiply(if here { 0.22 } else { 0.12 });
+            let fill = if here { t.highlight(t.palette.accent) } else { t.faint(t.palette.accent) };
             ui.painter().add(t.surface(row, t.style.corner, fill, Stroke::NONE));
         }
-        line(ui, t, label, row.left_center() + vec2(8.0, 0.0), row.width() - 16.0);
+        let pad = t.scaled(OPTION_PAD);
+        line(ui, t, label, row.left_center() + vec2(pad, 0.0), row.width() - 2.0 * pad);
         if r.clicked() {
             picked = Some(option);
         }

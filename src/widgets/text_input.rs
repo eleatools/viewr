@@ -1,7 +1,7 @@
 //! A line of text.
 
-use crate::theme::Overrides;
-use egui::{Frame, Margin, Response, RichText, Shape, TextEdit, Ui};
+use crate::theme::{Overrides, margin};
+use egui::{Frame, Response, RichText, Shape, TextEdit, Ui};
 
 /// A field for a line of text.
 ///
@@ -61,7 +61,7 @@ impl<'a> TextInput<'a> {
             // The body is drawn behind the text once its size and whether it has the keyboard are known.
             let slot = ui.painter().add(Shape::Noop);
             let line = ui.fonts_mut(|f| f.row_height(&t.text_font()));
-            let pad = vec2_margin(t.padding().x, (t.control_height() - line) / 2.0);
+            let pad = margin(t.padding().x, (t.control_height() - line) / 2.0);
             let inner = width.map_or(f32::INFINITY, |w| (w - pad.sum().x).max(0.0));
             let edit =
                 TextEdit::singleline(value).hint_text(hint).password(password).frame(Frame::NONE.inner_margin(pad)).desired_width(inner);
@@ -81,8 +81,4 @@ impl<'a> TextInput<'a> {
             r
         })
     }
-}
-
-fn vec2_margin(x: f32, y: f32) -> Margin {
-    Margin::symmetric(x.clamp(0.0, 127.0) as i8, y.clamp(0.0, 127.0) as i8)
 }
