@@ -70,7 +70,7 @@ egui's own widgets take the theme's colours, corners, spacing and fonts.
 | [`picker`](examples/picker.rs) | choosing files, a folder and where to save; add `--features file-picker` |
 | [`gallery`](examples/gallery.rs) | every component in every style |
 
-viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (0.8 MB). The `file-picker` feature, off by default, adds the `FilePicker`: it gives your app the paths that were chosen, and leaves reading and writing to it.
+viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (0.8 MB). The `file-picker` feature, off by default, adds the `FilePicker`: it gives your app the paths that were chosen, and leaves reading and writing to it. The user can add a folder in it, which an app can switch off.
 
 ## Licences
 

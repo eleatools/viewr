@@ -1,4 +1,4 @@
-//! Choosing files, a folder and where to save. The app only shows the paths it gets, and changes no files.
+//! Choosing files, a folder and where to save. The app only shows the paths it gets, and writes no files.
 //!
 //!     cargo run --example picker --features file-picker
 

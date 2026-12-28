@@ -1,4 +1,4 @@
-//! Choosing files and folders. It gives their paths and leaves reading and writing to the app.
+//! Choosing files and folders. It gives their paths and leaves reading and writing to the app, apart from adding a folder.
 
 use super::{
     Button, Checkbox, Column, Dialog, Dropdown, Sort, Status, Table, TextInput,
@@ -55,13 +55,16 @@ pub struct PickerWords {
     pub computer: String,
     pub search: String,
     pub hidden: String,
+    pub new_folder: String,
+    pub create: String,
+    pub folder_name: String,
     pub file_name: String,
     pub name: String,
     pub size: String,
     pub changed: String,
     pub reading: String,
     pub empty: String,
-    /// Under a name that cannot be given to a file.
+    /// Under a name that cannot be given to a file or a folder.
     pub bad_name: String,
     pub replace: String,
     pub replace_title: String,
@@ -87,13 +90,16 @@ impl Default for PickerWords {
             computer: "Computer".into(),
             search: "Search here".into(),
             hidden: "Hidden files".into(),
+            new_folder: "New folder".into(),
+            create: "Create".into(),
+            folder_name: "Folder name".into(),
             file_name: "File name".into(),
             name: "Name".into(),
             size: "Size".into(),
             changed: "Changed".into(),
             reading: "Reading…".into(),
             empty: "Nothing here".into(),
-            bad_name: "This cannot be the name of a file".into(),
+            bad_name: "This name cannot be used".into(),
             replace: "Replace".into(),
             replace_title: "Replace the file?".into(),
             replace_text: "“{}” is already in this folder. What is in it now will be lost.".into(),
@@ -157,7 +163,8 @@ struct Place {
 
 /// Lets the user choose files or a folder, in a dialog inside the window. Needs the `file-picker` feature.
 ///
-/// It gives your app the paths and does nothing to the files: reading and writing them is up to you. Keep it for as long as it is
+/// It gives your app the paths and does nothing to the files: reading and writing them is up to you. The one thing it can change
+/// is to add a folder, when the user asks for it while saving or choosing a folder. Keep it for as long as it is
 /// open, and draw it in every frame:
 ///
 /// ```
@@ -207,6 +214,17 @@ pub struct FilePicker {
     search: String,
     name: String,
     replacing: Option<PathBuf>,
+    adds: Option<bool>,
+    adding: Option<Adding>,
+}
+
+/// A folder that is being added.
+#[derive(Default)]
+struct Adding {
+    name: String,
+    problem: Option<String>,
+    /// Since the last frame.
+    refused: bool,
 }
 
 component!(container [] FilePicker);
@@ -242,6 +260,8 @@ impl FilePicker {
             search: String::new(),
             name: String::new(),
             replacing: None,
+            adds: None,
+            adding: None,
         }
     }
     /// Chooses a file that exists.
@@ -290,6 +310,11 @@ impl FilePicker {
     /// Whether hidden files are shown at the start.
     pub fn hidden(mut self, shown: bool) -> Self {
         self.hidden = shown;
+        self
+    }
+    /// Whether the user can add a folder. Without this, that is while saving and choosing a folder.
+    pub fn new_folder(mut self, allowed: bool) -> Self {
+        self.adds = Some(allowed);
         self
     }
     /// The width of the whole and the height of the list, in points. A smaller window makes both smaller.
@@ -349,7 +374,7 @@ impl FilePicker {
         let height = size.y.min(ctx.content_rect().height() - t.scaled(AROUND)).max(LEAST);
         let answer =
             dialog.accept(label).ready(ready).cancel(self.words.cancel.clone()).show_with(ui, |ui| picked = self.contents(ui, &t, height));
-        if self.replacing.is_none() {
+        if self.replacing.is_none() && self.adding.is_none() {
             match answer {
                 Some(Answer::Cancel) => return Some(Picked::Cancelled),
                 Some(_) => picked = self.accept(ctx),
@@ -368,7 +393,41 @@ impl FilePicker {
                 None => {}
             }
         }
+        if self.adding.is_some() {
+            self.add(ui);
+        }
         picked
+    }
+
+    /// Asks for the name of a folder, makes it and enters it.
+    fn add(&mut self, ui: &Ui) {
+        let Some(mut adding) = self.adding.take() else { return };
+        let name = adding.name.trim();
+        let good = usable_name(name);
+        let bad = (!good && !name.is_empty()).then(|| self.words.bad_name.clone()).or_else(|| adding.problem.clone());
+        let mut dialog = Dialog::new(&self.words.new_folder).id("viewr.file_picker.new_folder").accept(&self.words.create).ready(good);
+        dialog.over = self.over.clone();
+        let answer = dialog.cancel(&self.words.cancel).show_with(ui, |ui| {
+            let r = TextInput::new(&mut adding.name).hint(&self.words.folder_name).error(bad).autofocus().show(ui);
+            if r.changed() {
+                adding.problem = None;
+            }
+            // Enter takes the keyboard from the field, and a name that was refused is there to be corrected.
+            if std::mem::take(&mut adding.refused) {
+                r.request_focus();
+            }
+        });
+        match answer {
+            Some(Answer::Accept) => {
+                let folder = self.folder.join(adding.name.trim());
+                match std::fs::create_dir(&folder) {
+                    Ok(()) => self.go(ui.ctx(), folder),
+                    Err(problem) => self.adding = Some(Adding { problem: Some(problem.to_string()), refused: true, ..adding }),
+                }
+            }
+            Some(_) => {}
+            None => self.adding = Some(adding),
+        }
     }
 
     /// The main button, or Enter.
@@ -405,8 +464,7 @@ impl FilePicker {
     /// The path to save to, when the name is one that a file can have.
     fn target(&self) -> Option<PathBuf> {
         let name = self.name.trim();
-        let forbidden = |c: char| std::path::is_separator(c) || c == '\0' || (cfg!(windows) && r#"<>:"|?*"#.contains(c));
-        if name.is_empty() || name == "." || name == ".." || name.contains(forbidden) || (cfg!(windows) && name.ends_with('.')) {
+        if !usable_name(name) {
             return None;
         }
         let ending = self.kinds.get(self.kind).and_then(|(_, endings)| endings.first());
@@ -632,6 +690,11 @@ impl FilePicker {
         let row = vec2(ui.available_width(), t.control_height());
         ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), |ui| {
             Checkbox::new(&mut self.hidden, &self.words.hidden).show(ui);
+            let adds = self.adds.unwrap_or(matches!(self.mode, Mode::Save | Mode::Folder));
+            // Not in a folder that could not be read.
+            if adds && ui.add_enabled(self.problem.is_none(), Button::new(&self.words.new_folder)).clicked() {
+                self.adding = Some(Adding::default());
+            }
             if self.kinds.len() > 1 && self.mode != Mode::Folder {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let all: Vec<usize> = (0..self.kinds.len()).collect();
@@ -646,6 +709,12 @@ impl FilePicker {
             }
         });
     }
+}
+
+/// Whether a file or a folder can have this name.
+fn usable_name(name: &str) -> bool {
+    let forbidden = |c: char| std::path::is_separator(c) || c == '\0' || (cfg!(windows) && r#"<>:"|?*"#.contains(c));
+    !name.is_empty() && name != "." && name != ".." && !name.contains(forbidden) && !(cfg!(windows) && name.ends_with('.'))
 }
 
 /// Whether Enter was pressed, which the dialog does not see after this.
@@ -1000,6 +1069,34 @@ mod tests {
             run.picker.name = name.into();
             assert_eq!(run.picker.target().is_some(), good, "{name:?}");
         }
+    }
+
+    #[test]
+    fn a_folder_is_added_and_entered() {
+        let folder = Folder::new("add");
+        let mut run = Run::new(FilePicker::save("new.txt").start_in(&folder.0));
+        run.click("New folder", 1);
+        run.write("a/b");
+        run.key(Key::Enter);
+        assert!(run.picker.adding.is_some() && run.picked.is_none());
+        run.key(Key::Escape);
+        assert!(run.picker.adding.is_none() && run.picked.is_none(), "Escape only goes back");
+
+        run.click("New folder", 1);
+        run.write("Sub");
+        run.key(Key::Enter);
+        assert!(run.picker.adding.as_ref().unwrap().problem.is_some(), "there is one already");
+        assert_eq!(run.picker.folder, folder.0);
+        run.write("way");
+        run.click("Create", 1);
+        assert_eq!((run.picker.folder.clone(), run.picker.adding.is_none()), (folder.0.join("Subway"), true));
+        assert!(folder.0.join("Subway").is_dir());
+        run.click("Save", 1);
+        assert_eq!(run.paths(), [folder.0.join("Subway/new.txt")]);
+
+        let has = |picker: FilePicker| Run::new(picker.start_in(&folder.0)).texts.iter().any(|(t, _)| t == "New folder");
+        assert!(has(FilePicker::folder()) && has(FilePicker::open().new_folder(true)));
+        assert!(!has(FilePicker::open()) && !has(FilePicker::save("a").new_folder(false)));
     }
 
     #[test]
