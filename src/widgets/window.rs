@@ -87,11 +87,21 @@ impl StatusBar {
         let t = self.over.on(theme(ui));
         let (out, rect) = edge(Panel::bottom("viewr.status_bar").resizable(false), ui, None, &t, Side::Top, |ui| {
             Frame::NONE.inner_margin(margin(t.scaled(STATUS_MARGIN.x), t.scaled(STATUS_MARGIN.y))).show(ui, |ui| {
-                let row = vec2(ui.available_width(), (t.text_size * LINE).ceil() + t.scaled(STATUS_ROOM));
-                ui.spacing_mut().interact_size.y = row.y;
+                let line = (t.text_size * LINE).ceil() + t.scaled(STATUS_ROOM);
+                // Words come before a button that is higher, so what makes them line up is the height from the frame before.
+                let (id, now) = (ui.scope_id().with("height"), (t.text_size, t.control_height()));
+                let known = ui.data(|d| d.get_temp::<((f32, f32), f32)>(id)).filter(|(then, _)| *then == now);
+                let row = vec2(ui.available_width(), known.map_or(line, |(_, height)| height.max(line)));
+                ui.spacing_mut().interact_size.y = line;
                 // Words are quieter here than on the page.
                 ui.visuals_mut().widgets.noninteractive.fg_stroke.color = t.palette.muted;
-                ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), contents).inner
+                let shown = ui.allocate_ui_with_layout(row, Layout::left_to_right(Align::Center), contents);
+                let height = shown.response.rect.height();
+                if height > row.y {
+                    ui.data_mut(|d| d.insert_temp(id, (now, height)));
+                    ui.ctx().request_repaint();
+                }
+                shown.inner
             })
         })
         .expect("a bar that cannot be closed");

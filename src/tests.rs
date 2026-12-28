@@ -1661,3 +1661,23 @@ fn a_title_bar_holds_components_and_what_it_is_told_to() {
     let ctx = with(Theme::default());
     assert_eq!(title_bar(&ctx, false, vec![[button(at, true), button(at, false)].concat()], only).0, [Do::Close]);
 }
+
+#[test]
+fn words_in_a_status_bar_line_up_with_buttons_and_it_shrinks_with_the_theme() {
+    let ctx = with(Theme::default());
+    let mut high = 0.0;
+    let mut draw = |density: Density| {
+        install(&ctx, Theme::default().density(density));
+        let shown = window(&ctx, |ui| {
+            StatusBar::new().show(ui, |ui| {
+                ui.label("words");
+                high = Button::new("button").show(ui).rect.height();
+            });
+        });
+        let (words, button) = (find(&shown, "words").unwrap(), find(&shown, "button").unwrap());
+        assert!((words.center().y - button.center().y).abs() < 1.5, "{words} {button}");
+        800.0 - button.center().y - high / 2.0
+    };
+    let (below, compact) = (draw(Density::Comfortable), draw(Density::Compact));
+    assert!((below - compact).abs() < 1.5, "{below} {compact}: no room is left over");
+}
