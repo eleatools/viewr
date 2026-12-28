@@ -39,6 +39,7 @@ fn cuts(shapes: &[ClippedShape]) -> usize {
 /// One of every component.
 fn everything(ui: &mut Ui) {
     let (mut text, mut on, mut n, mut choice) = (String::from("text"), true, 3, 2);
+    TitleBar::new("Title").show(ui, |ui| Menu::new("Bar").show(ui, |_| ()));
     MenuBar::new().docked().show(ui, |ui| Menu::new("Docked").show(ui, |_| ()));
     StatusBar::new().show(ui, |ui| ui.label("Status"));
     Sidebar::left("everything").show(ui, |ui| ui.label("Sidebar"));
@@ -1545,4 +1546,118 @@ fn a_grid_has_as_many_columns_as_fit_and_fills_the_width() {
         of(100.0).show(ui, |grid| endless = grid.columns());
     });
     assert_eq!(endless, 1);
+}
+
+/// Draws a title bar once for each list of events, and returns what the window was told to do and the last texts.
+fn title_bar(
+    ctx: &Context,
+    maximized: bool,
+    steps: Vec<Vec<Event>>,
+    mut draw: impl FnMut(&mut Ui),
+) -> (Vec<egui::ViewportCommand>, Vec<(String, Rect)>) {
+    let (mut told, mut shown) = (vec![], vec![]);
+    for events in (0..4).map(|_| vec![]).chain(steps) {
+        let mut input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 800.0))), events, ..Default::default() };
+        input.viewports.entry(egui::ViewportId::ROOT).or_default().maximized = Some(maximized);
+        let mut out = ctx.run_ui(input, &mut draw);
+        out.textures_delta.clear();
+        told.extend(
+            out.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .iter()
+                .filter(|c| !matches!(c, egui::ViewportCommand::SetTheme(_)))
+                .cloned(),
+        );
+        shown = texts(&out.shapes);
+    }
+    (told, shown)
+}
+
+#[test]
+fn a_title_bar_moves_resizes_and_closes_the_window_also_behind_a_dialog() {
+    use egui::{ResizeDirection as To, ViewportCommand as Do};
+    let click = |at| vec![[button(at, true), button(at, false)].concat(), vec![]];
+    let double = |at| [click(at), click(at)].concat();
+    let press = |at: Pos2| vec![vec![Event::PointerMoved(at)], button(at, true), vec![Event::PointerMoved(at + vec2(30.0, 30.0))], vec![]];
+    let free = pos2(180.0, 20.0);
+    for dialog in [false, true] {
+        let told = |maximized, steps| {
+            let ctx = with(Theme::default());
+            title_bar(&ctx, maximized, steps, |ui| {
+                TitleBar::new("Title").show(ui, |_| ());
+                if dialog {
+                    Dialog::new("Dialog").show(ui);
+                }
+            })
+            .0
+        };
+        assert_eq!(told(false, click(pos2(580.0, 20.0))), [Do::Close], "dialog: {dialog}");
+        assert_eq!(told(false, click(pos2(542.0, 20.0))), [Do::Maximized(true)]);
+        assert_eq!(told(true, click(pos2(542.0, 20.0))), [Do::Maximized(false)]);
+        assert_eq!(told(false, click(pos2(504.0, 20.0))), [Do::Minimized(true)]);
+        assert_eq!(told(false, double(free)), [Do::Maximized(true)]);
+        assert_eq!(told(false, press(free)), [Do::StartDrag]);
+        // The system takes the pointer, so the release never comes.
+        assert_eq!(told(false, [press(free), press(free)].concat()), [Do::StartDrag, Do::StartDrag]);
+        assert_eq!(told(false, [press(free), click(pos2(580.0, 20.0))].concat()), [Do::StartDrag, Do::Close]);
+        for (at, to) in [
+            (pos2(300.0, 1.0), To::North),
+            (pos2(300.0, 799.0), To::South),
+            (pos2(1.0, 400.0), To::West),
+            (pos2(599.0, 400.0), To::East),
+            (pos2(1.0, 1.0), To::NorthWest),
+            (pos2(10.0, 799.0), To::SouthWest),
+            (pos2(599.0, 10.0), To::NorthEast),
+            (pos2(599.0, 799.0), To::SouthEast),
+        ] {
+            assert_eq!(told(false, press(at)), [Do::BeginResize(to)], "{at} dialog: {dialog}");
+            assert!(!told(true, press(at)).iter().any(|c| matches!(c, Do::BeginResize(_))), "not while it fills the screen");
+        }
+    }
+}
+
+#[test]
+fn a_title_bar_holds_components_and_what_it_is_told_to() {
+    use egui::{Align, ViewportCommand as Do};
+    let ctx = with(Theme::default());
+    let lay = |bar: TitleBar, words: &str| {
+        let shown = title_bar(&ctx, false, vec![], |ui| _ = bar.clone().show(ui, |ui| ui.label(words))).1;
+        (find(&shown, "Title"), find(&shown, words).unwrap())
+    };
+    let (title, words) = lay(TitleBar::new("Title"), "words");
+    assert!((title.unwrap().center().x - 300.0).abs() < 1.0 && words.left() < 20.0, "in the middle of the window");
+    let (title, words) = lay(TitleBar::new("Title"), &"wide ".repeat(12));
+    assert!(title.unwrap().left() > words.right(), "beside what reaches that far");
+    let (title, words) = lay(TitleBar::new("Title").title_at(Align::Min), "words");
+    assert!(title.unwrap().right() < words.left());
+    let (title, _) = lay(TitleBar::new("Title").title_at(Align::Max), "words");
+    assert!((400.0..486.0).contains(&title.unwrap().right()));
+    let (_, words) = lay(TitleBar::new("Title").buttons_left(), "words");
+    assert!(words.left() > 110.0);
+    let (_, words) = lay(TitleBar::new("Title").height(80.0), "words");
+    assert!((words.center().y - 40.0).abs() < 2.0);
+
+    // A menu in the bar opens and does not move the window.
+    let mut menu = 0;
+    let at = pos2(25.0, 20.0);
+    let steps = vec![[button(at, true), button(at, false)].concat(), vec![], vec![]];
+    let (told, shown) = title_bar(&ctx, false, steps, |ui| {
+        TitleBar::new("Title").show(ui, |ui| {
+            Menu::new("File").show(ui, |ui| {
+                menu += 1;
+                MenuItem::new("Open").show(ui)
+            })
+        });
+    });
+    assert!(menu > 0 && told.is_empty() && find(&shown, "Open").is_some(), "{told:?}");
+
+    let double = [button(pos2(180.0, 20.0), true), button(pos2(180.0, 20.0), false)].concat();
+    let ctx = with(Theme::default());
+    let only = |ui: &mut Ui| TitleBar::new("Title").buttons(&[WindowButton::Close]).resizable(false).show(ui, |_| ());
+    assert!(title_bar(&ctx, false, vec![double.clone(), double], only).0.is_empty());
+    let edge = vec![vec![Event::PointerMoved(pos2(300.0, 799.0))], button(pos2(300.0, 799.0), true)];
+    assert!(title_bar(&ctx, false, edge, only).0.is_empty());
+    let at = pos2(580.0, 20.0);
+    let ctx = with(Theme::default());
+    assert_eq!(title_bar(&ctx, false, vec![[button(at, true), button(at, false)].concat()], only).0, [Do::Close]);
 }

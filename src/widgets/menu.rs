@@ -91,7 +91,7 @@ impl MenuBar {
 }
 
 /// The inside of a menu bar.
-fn bar<R>(ui: &mut Ui, t: &Theme, rect: egui::Rect, menus: impl FnOnce(&mut Ui) -> R) -> R {
+pub(super) fn bar<R>(ui: &mut Ui, t: &Theme, rect: egui::Rect, menus: impl FnOnce(&mut Ui) -> R) -> R {
     let info = UiStackInfo::default().with_tag_value(BAR, ui.scope_id().with(BAR));
     let inside = UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(egui::Align::Center)).ui_stack_info(info);
     ui.scope_builder(inside, |ui| {

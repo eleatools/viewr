@@ -54,6 +54,7 @@ mod status;
 mod table;
 mod tabs;
 mod text_input;
+mod title_bar;
 mod toggle;
 mod window;
 
@@ -71,6 +72,7 @@ pub use status::Status;
 pub use table::{Column, Sort, Table, TableResponse, TableRow};
 pub use tabs::Tabs;
 pub use text_input::TextInput;
+pub use title_bar::{TitleBar, WindowButton};
 pub use toggle::{Checkbox, Radio, Switch};
 pub use window::{Page, Sidebar, StatusBar};
 

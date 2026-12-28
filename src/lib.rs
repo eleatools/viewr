@@ -42,8 +42,8 @@ pub use egui;
 pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, TabBar, Theme, install, theme, theme_scope};
 pub use widgets::{
     Answer, Button, ButtonKind, Card, Checkbox, Column, Dialog, Dropdown, Grid, GridCells, Menu, MenuBar, MenuItem, Notices, Page,
-    Progress, Radio, Sidebar, Slider, Sort, Status, StatusBar, Switch, Table, TableResponse, TableRow, Tabs, TextInput, notify,
-    show_notices, tooltip,
+    Progress, Radio, Sidebar, Slider, Sort, Status, StatusBar, Switch, Table, TableResponse, TableRow, Tabs, TextInput, TitleBar,
+    WindowButton, notify, show_notices, tooltip,
 };
 
 #[cfg(test)]

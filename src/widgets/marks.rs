@@ -20,6 +20,12 @@ const BOXED_TICK: [Vec2; 3] = [vec2(0.25, 0.52), vec2(0.43, 0.70), vec2(0.76, 0.
 const CROSS: f32 = 3.5;
 const CROSS_LINE: f32 = 1.3;
 
+/// Half the size of the marks on the buttons of a window, the width of their lines, and how far apart the two windows of
+/// “restore” are.
+const WINDOW: f32 = 4.5;
+const WINDOW_LINE: f32 = 1.2;
+const WINDOW_BEHIND: f32 = 2.5;
+
 /// Status symbols are laid out on a square with sides this long. The lengths and places below are on it, from its middle.
 const SYMBOL: f32 = 16.0;
 const SYMBOL_LINE: f32 = 1.6;
@@ -71,4 +77,30 @@ pub(super) fn symbol(status: Status, c: Pos2, size: f32, color: Color32) -> Shap
             Shape::line_segment([at(-2.6, 2.6), at(2.6, -2.6)], line),
         ],
     })
+}
+
+/// What the buttons of a window show.
+#[derive(Clone, Copy)]
+pub(super) enum WindowMark {
+    Minimize,
+    Maximize,
+    Restore,
+    Close,
+}
+
+pub(super) fn window_mark(t: &Theme, c: Pos2, mark: WindowMark, color: Color32) -> Shape {
+    let (r, line) = (t.scaled(WINDOW), Stroke::new(t.scaled(WINDOW_LINE), color));
+    let segment = |a: Vec2, b: Vec2| Shape::line_segment([c + a, c + b], line);
+    match mark {
+        WindowMark::Minimize => segment(vec2(-r, 0.0), vec2(r, 0.0)),
+        WindowMark::Maximize => Shape::closed_line([(-r, -r), (r, -r), (r, r), (-r, r)].map(|(x, y)| c + vec2(x, y)).to_vec(), line),
+        WindowMark::Restore => {
+            let d = t.scaled(WINDOW_BEHIND);
+            let front = [(-r, d - r), (r - d, d - r), (r - d, r), (-r, r)];
+            let behind = [(d - r, d - r), (d - r, -r), (r, -r), (r, r - d), (r - d, r - d)];
+            let place = |(x, y)| c + vec2(x, y);
+            Shape::Vec(vec![Shape::closed_line(front.map(place).to_vec(), line), Shape::line(behind.map(place).to_vec(), line)])
+        }
+        WindowMark::Close => Shape::Vec(vec![segment(vec2(-r, -r), vec2(r, r)), segment(vec2(-r, r), vec2(r, -r))]),
+    }
 }

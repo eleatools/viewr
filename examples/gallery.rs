@@ -5,8 +5,8 @@
 use eframe::egui::{self, Align, Color32, Layout, Ui};
 use viewr::{
     Answer, Button, Card, Checkbox, Column, Density, Dialog, Dropdown, Field, Fonts, Grid, Menu, MenuBar, MenuItem, Page, Palette,
-    Progress, Radio, Sidebar, Slider, Sort, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, install, notify, show_notices,
-    theme, theme_scope,
+    Progress, Radio, Sidebar, Slider, Sort, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar, install, notify,
+    show_notices, theme, theme_scope,
 };
 
 /// The dialog that a form has open.
@@ -208,6 +208,7 @@ struct Gallery {
     failed: bool,
     number: Option<usize>,
     sidebar: bool,
+    title_bar: bool,
 }
 
 impl Gallery {
@@ -227,39 +228,38 @@ impl Gallery {
             failed: false,
             number: None,
             sidebar: true,
+            title_bar: false,
         }
     }
 
     fn menus(&mut self, ui: &mut Ui) {
-        MenuBar::new().docked().show(ui, |ui| {
-            Menu::new("File").show(ui, |ui| {
-                if MenuItem::new("Reset the forms").show(ui).clicked() {
-                    self.forms.fill(Form::new());
-                }
-                ui.separator();
-                if MenuItem::new("Quit").shortcut("Ctrl+Q").show(ui).clicked() {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        Menu::new("File").show(ui, |ui| {
+            if MenuItem::new("Reset the forms").show(ui).clicked() {
+                self.forms.fill(Form::new());
+            }
+            ui.separator();
+            if MenuItem::new("Quit").shortcut("Ctrl+Q").show(ui).clicked() {
+                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        });
+        Menu::new("View").show(ui, |ui| {
+            if MenuItem::new("Sidebar").checked(self.sidebar).show(ui).clicked() {
+                self.sidebar = !self.sidebar;
+            }
+            ui.separator();
+            Menu::new("Style").show(ui, |ui| {
+                for style in &self.styles {
+                    if MenuItem::new(style.name.clone()).checked(*style == self.theme.style).show(ui).clicked() {
+                        self.theme.style = style.clone();
+                    }
                 }
             });
-            Menu::new("View").show(ui, |ui| {
-                if MenuItem::new("Sidebar").checked(self.sidebar).show(ui).clicked() {
-                    self.sidebar = !self.sidebar;
+            Menu::new("Palette").show(ui, |ui| {
+                for palette in Palette::ALL {
+                    if MenuItem::new(palette.name.clone()).checked(palette == self.theme.palette).show(ui).clicked() {
+                        self.theme.palette = palette;
+                    }
                 }
-                ui.separator();
-                Menu::new("Style").show(ui, |ui| {
-                    for style in &self.styles {
-                        if MenuItem::new(style.name.clone()).checked(*style == self.theme.style).show(ui).clicked() {
-                            self.theme.style = style.clone();
-                        }
-                    }
-                });
-                Menu::new("Palette").show(ui, |ui| {
-                    for palette in Palette::ALL {
-                        if MenuItem::new(palette.name.clone()).checked(palette == self.theme.palette).show(ui).clicked() {
-                            self.theme.palette = palette;
-                        }
-                    }
-                });
             });
         });
     }
@@ -278,6 +278,9 @@ impl Gallery {
         let mut compact = self.theme.density == Density::Compact;
         Switch::new(&mut compact, "Compact").show(ui);
         self.theme.density = if compact { Density::Compact } else { Density::Comfortable };
+        if Switch::new(&mut self.title_bar, "Own title bar").show(ui).changed() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Decorations(!self.title_bar));
+        }
     }
 
     fn status(&mut self, ui: &mut Ui) {
@@ -354,7 +357,12 @@ impl eframe::App for Gallery {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
         }
         let before = self.theme.clone();
-        self.menus(ui);
+        // The menus go in the title bar when the app draws its own.
+        if self.title_bar {
+            TitleBar::new("viewr gallery").show(ui, |ui| self.menus(ui));
+        } else {
+            MenuBar::new().docked().show(ui, |ui| self.menus(ui));
+        }
         StatusBar::new().show(ui, |ui| self.status(ui));
         let mut open = self.sidebar;
         Sidebar::left("theme").open(&mut open).show(ui, |ui| self.settings(ui));
