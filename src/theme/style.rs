@@ -57,6 +57,18 @@ pub enum TabBar {
     Boxes,
 }
 
+/// How the rows of a table are told apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Rows {
+    /// By the space between them.
+    Open,
+    /// By a line under each.
+    Lines,
+    /// By a shade on every other one.
+    Stripes,
+}
+
 /// How components are drawn, apart from colour. A style is data, so one of your own starts from another and changes what
 /// differs:
 ///
@@ -88,6 +100,8 @@ pub struct Style {
     pub bar: Bar,
     /// How tabs are drawn.
     pub tabs: TabBar,
+    /// How the rows of a table are told apart.
+    pub rows: Rows,
     /// Blur of the shadow under cards. 0 for none; lists that open always have a small one.
     pub shadow: u8,
     /// An accent tab on the top edge of cards and hatch marks on the bottom edge.
@@ -116,6 +130,7 @@ impl Style {
         field: Field::Filled,
         bar: Bar::Smooth,
         tabs: TabBar::Pills,
+        rows: Rows::Open,
         shadow: 18,
         ornaments: false,
         caps: false,
@@ -135,6 +150,7 @@ impl Style {
         field: Field::Boxed,
         bar: Bar::Smooth,
         tabs: TabBar::Line,
+        rows: Rows::Lines,
         shadow: 0,
         ornaments: false,
         caps: false,
@@ -154,6 +170,7 @@ impl Style {
         field: Field::Underlined,
         bar: Bar::Blocks,
         tabs: TabBar::Boxes,
+        rows: Rows::Stripes,
         shadow: 0,
         ornaments: true,
         caps: true,
@@ -173,6 +190,7 @@ impl Style {
         field: Field::Boxed,
         bar: Bar::Framed,
         tabs: TabBar::Boxes,
+        rows: Rows::Lines,
         shadow: 0,
         ornaments: false,
         caps: false,
@@ -192,6 +210,7 @@ impl Style {
         field: Field::Sunk,
         bar: Bar::Smooth,
         tabs: TabBar::Pills,
+        rows: Rows::Stripes,
         shadow: 24,
         ornaments: false,
         caps: false,

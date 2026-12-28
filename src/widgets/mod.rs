@@ -49,6 +49,7 @@ mod popup;
 mod progress;
 mod slider;
 mod status;
+mod table;
 mod tabs;
 mod text_input;
 mod toggle;
@@ -63,12 +64,15 @@ pub use popup::tooltip;
 pub use progress::Progress;
 pub use slider::Slider;
 pub use status::Status;
+pub use table::{Column, Sort, Table, TableResponse, TableRow};
 pub use tabs::Tabs;
 pub use text_input::TextInput;
 pub use toggle::{Checkbox, Radio, Switch};
 
 #[cfg(test)]
 pub(crate) use button::colors as button_colors;
+#[cfg(test)]
+pub(crate) use table::selected as selected_row;
 
 use crate::theme::{Overrides, Theme};
 use egui::{Color32, Pos2, Response, Shape, Stroke, Ui, vec2};

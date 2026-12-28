@@ -1,0 +1,470 @@
+//! Rows and columns.
+
+use super::Menu;
+use crate::theme::{Overrides, Rows, Theme, mix};
+use egui::{
+    Align, Color32, CursorIcon, EventFilter, Galley, Id, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke,
+    Ui, UiBuilder, UiKind, WidgetInfo, pos2, text::LayoutJob, vec2,
+};
+use std::{cmp::Ordering, sync::Arc};
+
+/// The narrowest a column can be dragged, and that one without a width gets.
+const NARROWEST: f32 = 40.0;
+const SHARE: f32 = 80.0;
+/// How wide the edge between two headings is for the pointer.
+const EDGE: f32 = 8.0;
+
+/// A column of a [`Table`].
+#[derive(Debug, Clone)]
+pub struct Column {
+    title: String,
+    width: Option<f32>,
+    right: bool,
+    sorts: bool,
+}
+
+impl Column {
+    /// A column with this heading. It shares the width that is left with the others that have none of their own.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self { title: title.into(), width: None, right: false, sorts: true }
+    }
+    /// The width in points, until the user drags the edge of the heading.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+    /// Puts the heading and the cells on the right, as suits numbers.
+    pub fn right(mut self) -> Self {
+        self.right = true;
+        self
+    }
+    /// Leaves this column out of those that a click on the heading sorts by.
+    pub fn unsorted(mut self) -> Self {
+        self.sorts = false;
+        self
+    }
+}
+
+/// The column that a [`Table`] is sorted by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sort {
+    /// The place of the column, from 0.
+    pub column: usize,
+    /// From the last to the first.
+    pub descending: bool,
+}
+
+impl Sort {
+    /// Turns a comparison around when the order is descending, for use in `sort_by`.
+    pub fn order(self, ascending: Ordering) -> Ordering {
+        if self.descending { ascending.reverse() } else { ascending }
+    }
+}
+
+/// What the user did in a [`Table`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct TableResponse {
+    /// Another order was chosen: sort the rows.
+    pub sorted: bool,
+    /// Another row was selected.
+    pub selected: bool,
+    /// The row that was double-clicked, or selected when Enter was pressed.
+    pub opened: Option<usize>,
+}
+
+/// Rows and columns, under headings that stay in place. The rows stay in your program, which draws the ones that can be seen, so
+/// there can be any number of them.
+///
+/// ```
+/// # struct File { name: String, size: u64, shared: bool }
+/// # fn draw(ui: &mut egui::Ui, files: &mut Vec<File>, sort: &mut Option<viewr::Sort>, selected: &mut Option<usize>) {
+/// use viewr::{Column, Switch, Table};
+///
+/// let columns = [Column::new("Name"), Column::new("Size").width(90.0).right(), Column::new("Shared").width(80.0).unsorted()];
+/// let table = Table::new(&columns).sort(sort).select(selected).show(ui, files.len(), |row| {
+///     let file = &mut files[row.index()];
+///     row.text(&file.name);
+///     row.text(file.size.to_string());
+///     row.cell(|ui| Switch::new(&mut file.shared, "").show(ui));
+/// });
+/// if table.sorted && let Some(sort) = *sort {
+///     files.sort_by(|a, b| {
+///         sort.order(match sort.column {
+///             0 => a.name.cmp(&b.name),
+///             _ => a.size.cmp(&b.size),
+///         })
+///     });
+/// }
+/// # }
+/// ```
+///
+/// The edge of a heading can be dragged to make its column wider, and double-clicked to undo that. When rows can be selected, the
+/// arrow keys, Page Up, Page Down, Home and End move the selection.
+pub struct Table<'a> {
+    columns: &'a [Column],
+    id: Option<Id>,
+    sort: Option<&'a mut Option<Sort>>,
+    select: Option<&'a mut Option<usize>>,
+    height: Option<f32>,
+    empty: String,
+    over: Overrides,
+}
+
+component!(container ['a] Table<'a>);
+
+impl<'a> Table<'a> {
+    /// A table with these columns.
+    pub fn new(columns: &'a [Column]) -> Self {
+        Self { columns, id: None, sort: None, select: None, height: None, empty: String::new(), over: Overrides::default() }
+    }
+    /// Keeps the widths of the columns and how far it is scrolled under this name, wherever the table is drawn. Without it they go by
+    /// its place among the other components, and start afresh when something before it comes or goes.
+    pub fn id(mut self, id: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        self.id = Some(Id::unique(("viewr.table.id", id)));
+        self
+    }
+    /// Lets the user choose an order by clicking a heading. The table only shows it: sort the rows when the response says
+    /// [`sorted`](TableResponse::sorted).
+    pub fn sort(mut self, sort: &'a mut Option<Sort>) -> Self {
+        self.sort = Some(sort);
+        self
+    }
+    /// Lets the user select a row. It is kept by its place, so move it along when you sort or remove rows.
+    pub fn select(mut self, selected: &'a mut Option<usize>) -> Self {
+        self.select = Some(selected);
+        self
+    }
+    /// The most height it takes, headings included. More rows than fit are scrolled. Without it, that is the height there
+    /// is, or that of all its rows inside something that scrolls already.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+    /// What to say when there are no rows.
+    pub fn empty(mut self, text: impl Into<String>) -> Self {
+        self.empty = text.into();
+        self
+    }
+
+    /// Draws the table with this many rows. `row` is called for each that can be seen, to fill its cells from the left.
+    pub fn show(mut self, ui: &mut Ui, count: usize, row: impl FnMut(&mut TableRow<'_>)) -> TableResponse {
+        std::mem::take(&mut self.over).section(ui, |ui, t| {
+            let between = ui.spacing().item_spacing;
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                self.draw(ui, t, between, count, row)
+            })
+            .inner
+        })
+    }
+
+    fn draw(mut self, ui: &mut Ui, t: &Theme, between: egui::Vec2, count: usize, mut row: impl FnMut(&mut TableRow<'_>)) -> TableResponse {
+        let mut out = TableResponse::default();
+        let id = self.id.unwrap_or_else(|| ui.next_auto_id().with("viewr.table"));
+        let step = (t.control_height() + 4.0).ceil();
+        let mut area = ScrollArea::both().id_salt(id).auto_shrink([false, true]).min_scrolled_height(step);
+        let scrolls = || ui.stack().iter().any(|s| s.kind() == Some(UiKind::ScrollArea));
+        let height = self.height.map(|h| (h - step).max(step)).or_else(|| scrolls().then_some(f32::INFINITY));
+        if let Some(height) = height {
+            // As much as it needs, even when what is around it scrolls and has less left on the screen.
+            let height = height.min(count as f32 * step + ui.spacing().scroll.allocated_width());
+            ui.set_max_height(step + height);
+            area = area.max_height(height);
+        }
+        let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), step), Sense::hover());
+        if count == 0 && !self.empty.is_empty() {
+            let (rect, _) = ui.allocate_exact_size(vec2(head.width(), 2.0 * step), Sense::hover());
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, &self.empty, t.text_font(), t.palette.muted);
+        }
+
+        let dragged = ui.data(|d| d.get_temp::<Vec<Option<f32>>>(id)).filter(|w| w.len() == self.columns.len());
+        let mut dragged = dragged.unwrap_or_else(|| vec![None; self.columns.len()]);
+        let top = ui.cursor().top();
+        let body = area.show_viewport(ui, |ui, view| {
+            let lanes = self.lanes(&dragged, ui.max_rect().left(), view.width());
+            let width = lanes.last().map_or(0.0, |l| l.1 - ui.max_rect().left()).max(view.width());
+            ui.set_min_size(vec2(width, count as f32 * step));
+            if count == 0 {
+                return lanes;
+            }
+            // Far down a long table, places are too large for whole points, so rows are placed from what is seen.
+            let above = f64::from(view.top());
+            let y = |i: usize| (f64::from(top) + (i as f64 * f64::from(step) - above)).round() as f32;
+            let seen = ui.clip_rect();
+            let at = |y: f32| ((f64::from(y - top) + above) / f64::from(step)).max(0.0) as usize;
+
+            let mut focus = None;
+            if let Some(selected) = &mut self.select {
+                let keys = ui.interact(seen, id.with("keys"), Sense::focusable_noninteractive());
+                if keys.has_focus() {
+                    let page = ((seen.height() / step) as usize).max(1);
+                    let (to, open) = keyed(ui, &keys, **selected, count, page);
+                    out.opened = open;
+                    if let Some(to) = to {
+                        out.selected = **selected != Some(to);
+                        **selected = Some(to);
+                        // Only up or down: what is seen from left to right stays.
+                        let rect = Rect::from_x_y_ranges(seen.left()..=seen.left(), y(to)..=y(to) + step);
+                        ui.scroll_to_rect(rect, None);
+                    }
+                }
+                focus = Some(keys);
+            }
+
+            for i in at(seen.top())..=at(seen.bottom()).min(count - 1) {
+                let rect = Rect::from_min_size(pos2(ui.max_rect().left(), y(i)), vec2(width, step));
+                // It takes clicks but not the keyboard, or Tab would stop at every row.
+                let r = ui.interact(rect, id.with(("row", i)), Sense::CLICK);
+                let chosen = self.select.as_ref().is_some_and(|s| **s == Some(i));
+                let lit = focus.is_some() && ui.rect_contains_pointer(rect);
+                let edge = chosen && focus.as_ref().is_some_and(Response::has_focus);
+                back(ui, t, rect, i, chosen, lit, edge);
+                let mut cells = TableRow {
+                    ui: &mut *ui,
+                    t,
+                    id,
+                    index: i,
+                    rect,
+                    lanes: &lanes,
+                    columns: self.columns,
+                    next: 0,
+                    name: None,
+                    response: r,
+                    between,
+                };
+                row(&mut cells);
+                let TableRow { name, response: r, .. } = cells;
+                r.widget_info(|| WidgetInfo::selected(Role::Row, ui.is_enabled(), chosen, name.as_deref().unwrap_or_default()));
+                if let (Some(selected), Some(keys)) = (&mut self.select, &focus)
+                    && (r.clicked() || r.secondary_clicked())
+                {
+                    out.selected = **selected != Some(i);
+                    **selected = Some(i);
+                    keys.request_focus();
+                }
+                if r.double_clicked() {
+                    out.opened = Some(i);
+                }
+            }
+            if let Some(keys) = &focus
+                && keys.has_focus()
+                && self.select.as_ref().is_some_and(|s| s.is_none())
+            {
+                // Without a selected row to show it on.
+                let ring = Stroke::new(1.5, t.palette.accent);
+                ui.painter().add(t.surface(seen.shrink(1.0), t.style.corner, Color32::TRANSPARENT, ring));
+            }
+            lanes
+        });
+        out.sorted = self.headings(ui, t, id, head, &body.inner, &mut dragged);
+        ui.data_mut(|d| d.insert_temp(id, dragged));
+        out
+    }
+
+    /// Where each column starts and ends, in a table that starts at `left` and has `room`.
+    fn lanes(&self, dragged: &[Option<f32>], left: f32, room: f32) -> Vec<(f32, f32)> {
+        let own = |(c, dragged): (&Column, &Option<f32>)| {
+            dragged.or(c.width).map(|w| if w.is_finite() { w.clamp(NARROWEST, 10_000.0).round() } else { SHARE })
+        };
+        let widths: Vec<_> = self.columns.iter().zip(dragged).map(own).collect();
+        let shared = widths.iter().filter(|w| w.is_none()).count().max(1) as f32;
+        let share = ((room - widths.iter().flatten().sum::<f32>()) / shared).floor().max(SHARE);
+        let mut x = left;
+        let mut next = |w: Option<f32>| {
+            let from = x;
+            x += w.unwrap_or(share);
+            (from, x)
+        };
+        widths.into_iter().map(&mut next).collect()
+    }
+
+    /// Draws the headings. Returns whether another order was chosen.
+    fn headings(&mut self, ui: &Ui, t: &Theme, id: Id, head: Rect, lanes: &[(f32, f32)], dragged: &mut [Option<f32>]) -> bool {
+        let (p, mut sorted) = (&t.palette, false);
+        let painter = ui.painter().with_clip_rect(head.intersect(ui.clip_rect()));
+        painter.hline(head.x_range(), head.bottom() - 0.5, Stroke::new(1.0, p.line));
+        for (i, (column, &(from, to))) in self.columns.iter().zip(lanes).enumerate() {
+            let rect = Rect::from_x_y_ranges(from..=to, head.y_range());
+            let shown = rect.intersect(head);
+            if !shown.is_positive() {
+                continue;
+            }
+            let order = self.sort.as_ref().and_then(|s| **s).filter(|s| s.column == i);
+            let mut color = if order.is_some() { p.text } else { p.muted };
+            if let Some(sort) = &mut self.sort
+                && column.sorts
+            {
+                let r = ui.interact(shown, id.with(("heading", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                r.widget_info(|| WidgetInfo::labeled(Role::ColumnHeader, ui.is_enabled(), &column.title));
+                if r.hovered() || r.has_focus() {
+                    color = p.text;
+                }
+                if r.has_focus() {
+                    let ring = Stroke::new(1.5, p.accent);
+                    painter.add(t.surface(shown.shrink(2.0), t.style.corner, Color32::TRANSPARENT, ring));
+                }
+                if r.clicked() {
+                    **sort = Some(Sort { column: i, descending: order.is_some_and(|s| !s.descending) });
+                    sorted = true;
+                }
+            }
+
+            let pad = pad(t);
+            let arrow = if order.is_some() { 14.0 } else { 0.0 };
+            let text = line(ui, t.caption(&column.title), t.caption_font(), color, rect.width() - 2.0 * pad - arrow);
+            let (size, y) = (text.size(), rect.center().y);
+            let start = if column.right { to - pad - size.x } else { from + pad };
+            painter.galley(pos2(start, y - size.y / 2.0), text, color);
+            if let Some(order) = order {
+                // On the side where the text ends, or before it when it ends at the edge.
+                let c = pos2(if column.right { start - 9.0 } else { start + size.x + 9.0 }, y);
+                let tip = if order.descending { 2.0 } else { -2.0 };
+                let points = vec![c + vec2(-4.0, -tip), c + vec2(0.0, tip), c + vec2(4.0, -tip)];
+                painter.add(Shape::line(points, Stroke::new(1.5, p.accent)));
+            }
+
+            let edge = Rect::from_x_y_ranges(to - EDGE..=to, head.y_range()).intersect(head);
+            if edge.is_positive() {
+                let sense = Sense::CLICK | Sense::DRAG;
+                let r = ui.interact(edge, id.with(("edge", i)), sense).on_hover_cursor(CursorIcon::ResizeHorizontal);
+                if r.double_clicked() {
+                    dragged[i] = None;
+                } else if r.dragged()
+                    && let Some(at) = r.interact_pointer_pos()
+                {
+                    dragged[i] = Some((at.x + EDGE / 2.0 - from).max(NARROWEST));
+                }
+                if r.hovered() || r.dragged() {
+                    painter.vline(to - 1.0, head.shrink(5.0).y_range(), Stroke::new(2.0, p.accent));
+                }
+            }
+        }
+        sorted
+    }
+}
+
+/// The row to go to and the one to open, by the keys pressed.
+fn keyed(ui: &Ui, keys: &Response, selected: Option<usize>, count: usize, page: usize) -> (Option<usize>, Option<usize>) {
+    ui.memory_mut(|m| m.set_focus_lock_filter(keys.id, EventFilter { vertical_arrows: true, ..Default::default() }));
+    let (last, now) = (count - 1, selected.filter(|s| *s < count));
+    ui.input_mut(|i| {
+        let mut to = None;
+        let mut on = |key, place: usize| {
+            if i.consume_key(Modifiers::NONE, key) {
+                to = Some(place.min(last));
+            }
+        };
+        on(Key::ArrowDown, now.map_or(0, |n| n + 1));
+        on(Key::ArrowUp, now.map_or(last, |n| n.saturating_sub(1)));
+        on(Key::PageDown, now.map_or(0, |n| n + page));
+        on(Key::PageUp, now.map_or(last, |n| n.saturating_sub(page)));
+        on(Key::Home, 0);
+        on(Key::End, last);
+        (to, now.filter(|_| i.consume_key(Modifiers::NONE, Key::Enter)))
+    })
+}
+
+/// What is behind the cells of a row.
+fn back(ui: &Ui, t: &Theme, rect: Rect, index: usize, chosen: bool, lit: bool, focus: bool) {
+    let (p, painter) = (&t.palette, ui.painter());
+    match t.style.rows {
+        Rows::Stripes if index % 2 == 1 => {
+            painter.add(Shape::rect_filled(rect, 0.0, p.text.gamma_multiply(0.04)));
+        }
+        Rows::Lines => {
+            painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, mix(t.card_fill(), p.line, 0.6)));
+        }
+        _ => {}
+    }
+    if chosen || lit {
+        let fill = if chosen { selected(t) } else { p.text.gamma_multiply(0.06) };
+        let edge = if focus { Stroke::new(1.5, p.accent) } else { Stroke::NONE };
+        painter.add(t.surface(rect.shrink2(vec2(0.0, 1.0)), t.style.corner, fill, edge));
+    }
+}
+
+/// Behind a selected row.
+pub(crate) fn selected(t: &Theme) -> Color32 {
+    t.palette.accent.gamma_multiply(0.22)
+}
+
+/// Space between the edge of a cell and its contents.
+fn pad(t: &Theme) -> f32 {
+    t.padding().x.min(12.0)
+}
+
+/// Text on one line, with an ellipsis when it does not fit.
+fn line(ui: &Ui, text: String, font: egui::FontId, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text, font, color);
+    job.wrap.max_width = width.max(0.0);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    ui.painter().layout_job(job)
+}
+
+/// A row of a [`Table`] that is being drawn. Each call to [`text`](Self::text) or [`cell`](Self::cell) fills the next column.
+pub struct TableRow<'a> {
+    ui: &'a mut Ui,
+    t: &'a Theme,
+    id: Id,
+    index: usize,
+    rect: Rect,
+    lanes: &'a [(f32, f32)],
+    columns: &'a [Column],
+    next: usize,
+    /// The first text, which names the row for a screen reader.
+    name: Option<String>,
+    response: Response,
+    between: egui::Vec2,
+}
+
+impl TableRow<'_> {
+    /// The place of this row, from 0.
+    pub fn index(&self) -> usize {
+        self.index
+    }
+
+    /// Fills a cell with text on one line. What does not fit ends in an ellipsis.
+    pub fn text(&mut self, text: impl Into<String>) {
+        let (rect, right) = self.advance();
+        let text = text.into();
+        self.name.get_or_insert_with(|| text.clone());
+        let color = self.t.palette.text;
+        let text = line(self.ui, text, self.t.text_font(), color, rect.width());
+        let x = if right { rect.right() - text.size().x } else { rect.left() };
+        let painter = self.ui.painter().with_clip_rect(rect.intersect(self.ui.clip_rect()));
+        painter.galley(pos2(x, rect.center().y - text.size().y / 2.0), text, color);
+    }
+
+    /// Fills a cell with components of your own, side by side.
+    pub fn cell<R>(&mut self, contents: impl FnOnce(&mut Ui) -> R) -> R {
+        let column = self.next;
+        let (rect, right) = self.advance();
+        let layout = if right { Layout::right_to_left(Align::Center) } else { Layout::left_to_right(Align::Center) };
+        // Named by its place in the table, so that a field keeps the keyboard while the rows scroll.
+        let inside = UiBuilder::new().scope_id(self.id.with(("cell", self.index, column))).max_rect(rect).layout(layout);
+        let mut ui = self.ui.new_child(inside);
+        // Room for the focus ring of what is inside.
+        ui.shrink_clip_rect(rect.expand2(vec2(4.0, 2.0)));
+        ui.spacing_mut().item_spacing = self.between;
+        // A click on a label selects the row, not the text.
+        ui.style_mut().interaction.selectable_labels = false;
+        contents(&mut ui)
+    }
+
+    /// A menu that opens when the row is clicked with the secondary button.
+    pub fn menu(&mut self, items: impl FnOnce(&mut Ui)) {
+        Menu::context(self.ui, &self.response, items);
+    }
+
+    /// The inside of the next cell, and whether its contents go on the right. Cells beyond the last column have no width.
+    fn advance(&mut self) -> (Rect, bool) {
+        let end = self.rect.right();
+        let (from, to) = self.lanes.get(self.next).copied().unwrap_or((end, end));
+        let right = self.columns.get(self.next).is_some_and(|c| c.right);
+        self.next += 1;
+        let pad = pad(self.t).min((to - from) / 2.0);
+        (Rect::from_x_y_ranges(from + pad..=to - pad, self.rect.y_range()), right)
+    }
+}

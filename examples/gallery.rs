@@ -4,8 +4,8 @@
 
 use eframe::egui::{self, Color32, Ui};
 use viewr::{
-    Answer, Button, Card, Checkbox, Density, Dialog, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Palette, Progress, Radio, Slider,
-    Status, Style, Switch, Tabs, TextInput, Theme, install, notify, show_notices, theme, theme_scope,
+    Answer, Button, Card, Checkbox, Column, Density, Dialog, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Palette, Progress, Radio,
+    Slider, Sort, Status, Style, Switch, Table, Tabs, TextInput, Theme, install, notify, show_notices, theme, theme_scope,
 };
 
 /// The dialog that a form has open.
@@ -30,6 +30,16 @@ struct Form {
     invite: String,
     open: Option<Open>,
     draft: String,
+    files: Vec<File>,
+    sort: Option<Sort>,
+    file: Option<usize>,
+}
+
+#[derive(Clone)]
+struct File {
+    name: &'static str,
+    size: u32,
+    shared: bool,
 }
 
 impl Form {
@@ -47,12 +57,17 @@ impl Form {
             invite: String::new(),
             open: None,
             draft: String::new(),
+            files: [("Budget.ods", 48), ("Cover.png", 2310), ("Notes.txt", 3), ("Plan.pdf", 412), ("Team photo from the summer.jpg", 5120)]
+                .map(|(name, size)| File { name, size, shared: size < 100 })
+                .into(),
+            sort: None,
+            file: Some(1),
         }
     }
 
     fn show(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
-            Tabs::new(&mut self.page, &["General", "Sharing"], |s| s.to_string()).show(ui);
+            Tabs::new(&mut self.page, &["General", "Sharing", "Files"], |s| s.to_string()).show(ui);
             Menu::new("More").show(ui, |ui| {
                 if MenuItem::new("Rename…").show(ui).clicked() {
                     (self.open, self.draft) = (Some(Open::Rename), self.name.clone());
@@ -68,6 +83,7 @@ impl Form {
         });
         match self.page {
             "General" => self.general(ui),
+            "Files" => self.files(ui),
             _ => self.sharing(ui),
         }
         self.dialogs(ui);
@@ -114,6 +130,44 @@ impl Form {
         }
     }
 
+    fn files(&mut self, ui: &mut Ui) {
+        let columns = [Column::new("Name"), Column::new("kB").width(70.0).right(), Column::new("Shared").width(80.0).unsorted()];
+        let table = Table::new(&columns).sort(&mut self.sort).select(&mut self.file).empty("No files");
+        let mut delete = None;
+        let table = table.show(ui, self.files.len(), |row| {
+            let index = row.index();
+            let file = &mut self.files[index];
+            row.text(file.name);
+            row.text(file.size.to_string());
+            row.cell(|ui| Switch::new(&mut file.shared, "").show(ui));
+            row.menu(|ui| {
+                if MenuItem::new("Delete").danger().show(ui).clicked() {
+                    delete = Some(index);
+                }
+            });
+        });
+        if let Some(index) = table.opened {
+            notify(ui.ctx(), Status::Info, format!("Opened {}", self.files[index].name));
+        }
+        if table.sorted
+            && let Some(sort) = self.sort
+        {
+            // The selection is a place, so it moves along with its file.
+            let selected = self.file.map(|i| self.files[i].name);
+            self.files.sort_by(|a, b| {
+                sort.order(match sort.column {
+                    0 => a.name.cmp(b.name),
+                    _ => a.size.cmp(&b.size),
+                })
+            });
+            self.file = self.files.iter().position(|f| Some(f.name) == selected);
+        }
+        if let Some(index) = delete {
+            self.files.remove(index);
+            self.file = None;
+        }
+    }
+
     fn general(&mut self, ui: &mut Ui) {
         TextInput::new(&mut self.name).hint("Project name").show(ui);
         Dropdown::new(&mut self.every, &["Every day", "Every week", "Never"], |s| s.to_string()).show(ui);
@@ -151,6 +205,7 @@ struct Gallery {
     forms: Vec<Form>,
     email: String,
     failed: bool,
+    number: Option<usize>,
 }
 
 impl Gallery {
@@ -168,6 +223,7 @@ impl Gallery {
             forms: vec![Form::new(); 8],
             email: "someone at example.com".into(),
             failed: false,
+            number: None,
         }
     }
 
@@ -278,6 +334,16 @@ impl Gallery {
                     Card::new("Compact").show(ui, |ui| rest[2].show(ui));
                 },
             );
+        });
+        ui.add_space(4.0);
+        Card::new("A million rows").show(ui, |ui| {
+            let columns = [Column::new("Number"), Column::new("Square").right(), Column::new("Binary").right()];
+            Table::new(&columns).select(&mut self.number).height(320.0).show(ui, 1_000_000, |row| {
+                let n = row.index() as u64;
+                row.text(n.to_string());
+                row.text((n * n).to_string());
+                row.text(format!("{n:b}"));
+            });
         });
     }
 }
