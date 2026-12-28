@@ -24,6 +24,10 @@ egui = "0.38"
 eframe = "0.38"
 
 [[example]]
+name = "gallery"
+required-features = ["fonts"]
+
+[[example]]
 name = "picker"
 required-features = ["file-picker"]
 
