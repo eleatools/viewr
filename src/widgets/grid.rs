@@ -17,7 +17,7 @@ use egui::{Rect, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 /// # }
 /// ```
 ///
-/// A row is as high as its highest cell.
+/// A row is as high as its highest cell. When there are fewer cells than would fit in a row, they share its whole width.
 #[derive(Debug, Clone, Default)]
 pub struct Grid {
     min_width: Option<f32>,
@@ -54,12 +54,19 @@ impl Grid {
             // Something around it may give room without end.
             let room = if room.is_finite() { room.max(0.0) } else { least };
             let columns = ((room + gap.x) / (least + gap.x)) as usize;
-            let columns = columns.min(max_columns.unwrap_or(usize::MAX)).max(1);
+            // No more than there are cells, which is known from the frame before, so that a few of them fill the width too.
+            let id = ui.next_auto_id().with("viewr.grid");
+            let known = ui.data(|d| d.get_temp::<usize>(id));
+            let columns = columns.min(max_columns.unwrap_or(usize::MAX)).min(known.unwrap_or(usize::MAX)).max(1);
             let width = ((room + gap.x) / columns as f32 - gap.x).floor().max(0.0);
             let area = Rect::from_min_size(ui.cursor().min, vec2(room, 0.0));
-            let mut grid = GridCells { ui, columns, width, gap, column: 0, top: area.top(), area };
+            let mut grid = GridCells { ui, columns, width, gap, column: 0, count: 0, top: area.top(), area };
             let out = cells(&mut grid);
-            let GridCells { ui, area, .. } = grid;
+            let GridCells { ui, area, count, .. } = grid;
+            if known != Some(count) {
+                ui.data_mut(|d| d.insert_temp(id, count));
+                ui.ctx().request_repaint();
+            }
             if area.height() > 0.0 {
                 ui.allocate_rect(area, Sense::hover());
             }
@@ -76,6 +83,7 @@ pub struct GridCells<'a> {
     gap: Vec2,
     /// Where the next cell goes.
     column: usize,
+    count: usize,
     top: f32,
     /// What is filled so far.
     area: Rect,
@@ -100,6 +108,7 @@ impl GridCells<'_> {
         let out = contents(&mut ui);
         self.area.max.y = self.area.bottom().max(ui.min_rect().bottom());
         self.column += 1;
+        self.count += 1;
         out
     }
 }

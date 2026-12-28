@@ -1681,3 +1681,18 @@ fn words_in_a_status_bar_line_up_with_buttons_and_it_shrinks_with_the_theme() {
     let (below, compact) = (draw(Density::Comfortable), draw(Density::Compact));
     assert!((below - compact).abs() < 1.5, "{below} {compact}: no room is left over");
 }
+
+#[test]
+fn a_grid_with_few_cells_leaves_no_empty_columns() {
+    let ctx = with(Theme::default());
+    let mut cells = vec![];
+    for (count, columns) in [(2, 2), (4, 4), (1, 1), (9, 5)] {
+        window(&ctx, |ui| {
+            ui.set_max_width(500.0 + 4.0 * Theme::default().gap());
+            cells.clear();
+            Grid::new().min_width(100.0).show(ui, |grid| (0..count).for_each(|_| cells.push(grid.cell(|ui| ui.max_rect()))));
+        });
+        let right = 500.0 + 4.0 * Theme::default().gap() + cells[0].left();
+        assert!((right - cells[columns - 1].right()).abs() < columns as f32, "{count}: {cells:?}");
+    }
+}
