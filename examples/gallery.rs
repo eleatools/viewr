@@ -4,9 +4,9 @@
 
 use eframe::egui::{self, Align, Color32, Layout, Ui};
 use viewr::{
-    Answer, Button, Card, Checkbox, Column, Density, Dialog, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Page, Palette, Progress,
-    Radio, Sidebar, Slider, Sort, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, install, notify, show_notices, theme,
-    theme_scope,
+    Answer, Button, Card, Checkbox, Column, Density, Dialog, Dropdown, Field, Fonts, Grid, Menu, MenuBar, MenuItem, Page, Palette,
+    Progress, Radio, Sidebar, Slider, Sort, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, install, notify, show_notices,
+    theme, theme_scope,
 };
 
 /// The dialog that a form has open.
@@ -292,58 +292,48 @@ impl Gallery {
     }
 
     fn contents(&mut self, ui: &mut Ui) {
-        // egui's columns stop the program when the gaps between them no longer fit.
-        ui.set_min_width(600.0);
         ui.weak("Each card has a style of its own. Colours, fonts and density follow the app.");
         let (own, rest) = self.forms.split_at_mut(Style::ALL.len());
-        let mut cards = Style::ALL.into_iter().zip(own);
-        ui.columns(3, |columns| {
-            for (ui, (style, form)) in columns.iter_mut().zip(cards.by_ref()) {
-                Card::new(style.name.clone()).style(style).show(ui, |ui| form.show(ui));
+        Grid::new().show(ui, |grid| {
+            for (style, form) in Style::ALL.into_iter().zip(own) {
+                grid.cell(|ui| Card::new(style.name.clone()).style(style).show(ui, |ui| form.show(ui)));
             }
-        });
-        ui.add_space(4.0);
-        ui.columns(3, |columns| {
-            for (ui, (style, form)) in columns.iter_mut().zip(cards) {
-                Card::new(style.name.clone()).style(style).show(ui, |ui| form.show(ui));
-            }
-            Card::new("Like the app").show(&mut columns[2], |ui| {
-                ui.label("Buttons with a style of their own:");
-                ui.horizontal_wrapped(|ui| {
-                    for style in &self.styles {
-                        Button::new(style.name.clone()).style(style.clone()).show(ui);
+            grid.cell(|ui| {
+                Card::new("Like the app").show(ui, |ui| {
+                    ui.label("Buttons with a style of their own:");
+                    ui.horizontal_wrapped(|ui| {
+                        for style in &self.styles {
+                            Button::new(style.name.clone()).style(style.clone()).show(ui);
+                        }
+                    });
+                    if Button::new("Publish").primary().accent(Color32::from_rgb(76, 195, 138)).show(ui).clicked() {
+                        self.failed = true;
                     }
-                });
-                if Button::new("Publish").primary().accent(Color32::from_rgb(76, 195, 138)).show(ui).clicked() {
-                    self.failed = true;
-                }
-                if self.failed {
-                    let report = "POST /projects/12/publish\n504 Gateway Timeout\nafter 3 attempts in 30.2 s";
-                    let dialog = Dialog::new("The project is not published").status(Status::Error).text("The server did not answer.");
-                    if let Some(answer) = dialog.detail(report).accept("Try again").cancel("Close").show(ui) {
-                        self.failed = false;
-                        if answer == Answer::Accept {
-                            notify(ui.ctx(), Status::Error, "Still no answer from the server");
+                    if self.failed {
+                        let report = "POST /projects/12/publish\n504 Gateway Timeout\nafter 3 attempts in 30.2 s";
+                        let dialog = Dialog::new("The project is not published").status(Status::Error).text("The server did not answer.");
+                        if let Some(answer) = dialog.detail(report).accept("Try again").cancel("Close").show(ui) {
+                            self.failed = false;
+                            if answer == Answer::Accept {
+                                notify(ui.ctx(), Status::Error, "Still no answer from the server");
+                            }
                         }
                     }
-                }
-                let problem = (!self.email.contains('@')).then_some("An address has an @ in it");
-                TextInput::new(&mut self.email).hint("E-mail").error(problem).show(ui);
+                    let problem = (!self.email.contains('@')).then_some("An address has an @ in it");
+                    TextInput::new(&mut self.email).hint("E-mail").error(problem).show(ui);
+                })
             });
         });
         ui.add_space(4.0);
         ui.weak("The style follows the app. Each card changes one thing: the accent, the palette or the density.");
-        ui.columns(3, |columns| {
-            Card::new("Own accent").accent(Color32::from_rgb(214, 112, 48)).show(&mut columns[0], |ui| rest[0].show(ui));
-            let other = if theme(&columns[1]).palette.dark { Palette::BRICK_LIGHT } else { Palette::TEAL_DARK };
-            Card::new("Own palette").palette(other).show(&mut columns[1], |ui| rest[1].show(ui));
-            theme_scope(
-                &mut columns[2],
-                |t| t.density(Density::Compact),
-                |ui| {
-                    Card::new("Compact").show(ui, |ui| rest[2].show(ui));
-                },
-            );
+        Grid::new().show(ui, |grid| {
+            grid.cell(|ui| Card::new("Own accent").accent(Color32::from_rgb(214, 112, 48)).show(ui, |ui| rest[0].show(ui)));
+            grid.cell(|ui| {
+                let other = if theme(ui).palette.dark { Palette::BRICK_LIGHT } else { Palette::TEAL_DARK };
+                Card::new("Own palette").palette(other).show(ui, |ui| rest[1].show(ui));
+            });
+            let compact = |t: Theme| t.density(Density::Compact);
+            grid.cell(|ui| theme_scope(ui, compact, |ui| Card::new("Compact").show(ui, |ui| rest[2].show(ui))));
         });
         ui.add_space(4.0);
         Card::new("A million rows").show(ui, |ui| {

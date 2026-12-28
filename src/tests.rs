@@ -43,6 +43,7 @@ fn everything(ui: &mut Ui) {
     StatusBar::new().show(ui, |ui| ui.label("Status"));
     Sidebar::left("everything").show(ui, |ui| ui.label("Sidebar"));
     Page::new().show(ui, |ui| ui.label("Page"));
+    Grid::new().show(ui, |grid| (0..3).for_each(|_| _ = grid.cell(|ui| Card::new("Cell").show(ui, |ui| ui.label("Text")))));
     Card::new("Title").show(ui, |ui| {
         for kind in [ButtonKind::Primary, ButtonKind::Secondary, ButtonKind::Quiet, ButtonKind::Danger] {
             Button::new("Button").kind(kind).show(ui);
@@ -1268,6 +1269,7 @@ fn looks(theme: &Theme) -> String {
     let menu = |ui: &mut Ui| _ = Menu::new("Menu").show(ui, |ui| MenuItem::new("Item").show(ui));
     let parts = |ui: &mut Ui| {
         Sidebar::left("side").show(ui, |ui| ui.label("Side"));
+        Grid::new().show(ui, |grid| (0..3).for_each(|n| _ = grid.cell(|ui| Button::new(n.to_string()).show(ui))));
         notify(ui.ctx(), Status::Info, "Notice");
         show_notices(ui);
     };
@@ -1302,12 +1304,13 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         sidebar_width: _,
         notice_width: _,
         column_width: _,
+        cell_width: _,
         mark: _,
         switch: _,
         handle: _,
         progress: _,
     } = Sizes::DEFAULT;
-    let sizes: [Change<Sizes>; 12] = [
+    let sizes: [Change<Sizes>; 13] = [
         ("menu_width", |s| s.menu_width = 250.0),
         ("list_height", |s| s.list_height = 200.0),
         ("tooltip_width", |s| s.tooltip_width = 200.0),
@@ -1316,6 +1319,7 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         ("sidebar_width", |s| s.sidebar_width = 130.0),
         ("notice_width", |s| s.notice_width = 200.0),
         ("column_width", |s| s.column_width = 300.0),
+        ("cell_width", |s| s.cell_width = 150.0),
         ("mark", |s| s.mark = 24.0),
         ("switch", |s| s.switch = vec2(50.0, 24.0)),
         ("handle", |s| s.handle = 12.0),
@@ -1389,6 +1393,7 @@ fn sizes_that_are_no_use_do_not_stop_the_program() {
                 sidebar_width: bad,
                 notice_width: bad,
                 column_width: bad,
+                cell_width: bad,
                 mark: bad,
                 switch: vec2(bad, bad),
                 handle: bad,
@@ -1492,4 +1497,52 @@ fn marks_and_sizes_grow_with_the_text() {
     let (usual, double) = (width(13.5), width(27.0));
     assert_eq!((usual[1], usual[2], double[1], double[2]), (18.0, 36.0, 36.0, 72.0));
     assert!(double[0] > usual[0] + 200.0, "{usual:?} {double:?}");
+}
+
+#[test]
+fn a_grid_has_as_many_columns_as_fit_and_fills_the_width() {
+    let ctx = with(Theme::default());
+    // The cells in a grid with this much room, and where what comes after it starts.
+    let lay = |room: f32, grid: Grid| {
+        let (mut cells, mut after) = (vec![], 0.0);
+        frame(&ctx, vec![], |ui| {
+            cells.clear();
+            ui.set_max_width(room);
+            grid.clone().show(ui, |grid| {
+                for i in 0..5 {
+                    let place =
+                        |ui: &mut Ui| ui.allocate_exact_size(vec2(ui.available_width(), 10.0 + 5.0 * i as f32), egui::Sense::hover()).0;
+                    cells.push(grid.cell(place));
+                }
+            });
+            after = ui.cursor().top();
+        });
+        let columns = cells.iter().filter(|c| c.top() == cells[0].top()).count();
+        (columns, cells, after)
+    };
+    let gap = Theme::default().gap();
+    let of = |width: f32| Grid::new().min_width(width);
+    assert_eq!(lay(320.0 + 2.0 * gap, of(100.0)).0, 3);
+    assert_eq!(lay(300.0 + 2.0 * gap, of(100.0)).0, 3, "that just fit");
+    assert_eq!(lay(299.0 + 2.0 * gap, of(100.0)).0, 2);
+    let (_, cells, after) = lay(320.0 + 2.0 * gap, of(100.0));
+    assert_eq!(cells.iter().map(|c| c.width()).collect::<Vec<_>>(), [106.0; 5], "they share all the room there is");
+    assert_eq!(cells[1].left() - cells[0].right(), gap);
+    assert_eq!(cells[3].top(), cells[2].bottom() + gap, "below the highest of the row above");
+    assert_eq!(after, cells[4].bottom() + gap);
+
+    let (columns, cells, _) = lay(60.0, of(100.0));
+    assert_eq!((columns, cells[0].width()), (1, 60.0), "narrower than the least when there is no room");
+    assert_eq!(lay(500.0, of(100.0).max_columns(2)).0, 2);
+    for (room, grid) in
+        [(0.0, Grid::new()), (500.0, of(0.0)), (500.0, of(f32::NAN)), (500.0, of(100.0).max_columns(0)), (500.0, of(f32::MAX))]
+    {
+        lay(room, grid);
+    }
+    let mut endless = 0;
+    frame(&ctx, vec![], |ui| {
+        ui.set_max_width(f32::INFINITY);
+        of(100.0).show(ui, |grid| endless = grid.columns());
+    });
+    assert_eq!(endless, 1);
 }

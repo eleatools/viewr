@@ -36,6 +36,8 @@ pub struct Sizes {
     pub notice_width: f32,
     /// The narrowest a [`Column`](crate::Column) without a width gets.
     pub column_width: f32,
+    /// The narrowest a cell of a [`Grid`](crate::Grid) gets.
+    pub cell_width: f32,
     /// The size of a check box and of a radio button.
     pub mark: f32,
     /// The size of a switch.
@@ -57,6 +59,7 @@ impl Sizes {
         sidebar_width: 220.0,
         notice_width: 340.0,
         column_width: 80.0,
+        cell_width: 300.0,
         mark: 18.0,
         switch: vec2(36.0, 20.0),
         handle: 16.0,
