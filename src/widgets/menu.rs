@@ -1,9 +1,12 @@
 //! Lists of actions, and bars of them.
 
-use super::popup::{Opens, bare, list, list_body};
+use super::{
+    popup::{Opens, bare, list, list_body},
+    window::{Side, edge},
+};
 use crate::theme::{Overrides, Theme, carry, theme};
 use egui::{
-    Color32, Id, Layout, Response, Role, Sense, Shape, Stroke, Ui, UiBuilder, UiStackInfo, WidgetInfo,
+    Color32, Id, Layout, Panel, Response, Role, Sense, Shape, Stroke, Ui, UiBuilder, UiStackInfo, WidgetInfo,
     containers::menu::{MenuConfig, MenuState, SubMenu, is_in_menu},
     pos2, vec2,
 };
@@ -32,6 +35,7 @@ const BAR: &str = "viewr.menu_bar";
 /// ```
 #[derive(Debug, Clone, Default)]
 pub struct MenuBar {
+    docked: bool,
     pub(super) over: Overrides,
 }
 
@@ -42,24 +46,42 @@ impl MenuBar {
     pub fn new() -> Self {
         Self::default()
     }
+    /// Puts the bar along the top edge of the window, rather than among other components. Draw it before the rest.
+    pub fn docked(mut self) -> Self {
+        self.docked = true;
+        self
+    }
 
     /// Draws the bar across the width there is, and returns what `menus` returns. Other components can stand beside the menus.
     pub fn show<R>(self, ui: &mut Ui, menus: impl FnOnce(&mut Ui) -> R) -> R {
+        let inset = 3.0;
+        if self.docked {
+            let t = self.over.on(theme(ui));
+            let panel = Panel::top("viewr.menu_bar").resizable(false).exact_size(t.control_height() + 2.0 * inset);
+            let shown = edge(panel, ui, None, &t, Side::Bottom, |ui| {
+                let rect = ui.max_rect();
+                bar(ui, rect.shrink2(vec2(8.0, inset)), menus)
+            });
+            return shown.expect("a bar that cannot be closed").0;
+        }
         self.over.section(ui, |ui, t| {
-            let inset = 3.0;
             let size = vec2(ui.available_width(), t.control_height() + 2.0 * inset);
             let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
             ui.painter().add(t.surface(rect, t.style.corner, t.card_fill(), Stroke::new(t.style.border, t.palette.line)));
-            let info = UiStackInfo::default().with_tag_value(BAR, ui.scope_id().with(BAR));
-            let inside =
-                UiBuilder::new().max_rect(rect.shrink(inset)).layout(Layout::left_to_right(egui::Align::Center)).ui_stack_info(info);
-            ui.scope_builder(inside, |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                menus(ui)
-            })
-            .inner
+            bar(ui, rect.shrink(inset), menus)
         })
     }
+}
+
+/// The inside of a menu bar.
+fn bar<R>(ui: &mut Ui, rect: egui::Rect, menus: impl FnOnce(&mut Ui) -> R) -> R {
+    let info = UiStackInfo::default().with_tag_value(BAR, ui.scope_id().with(BAR));
+    let inside = UiBuilder::new().max_rect(rect).layout(Layout::left_to_right(egui::Align::Center)).ui_stack_info(info);
+    ui.scope_builder(inside, |ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        menus(ui)
+    })
+    .inner
 }
 
 /// A button that opens a list of actions. The list closes once one is chosen. Inside another menu it is a row that opens its list

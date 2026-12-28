@@ -43,6 +43,10 @@ fn cuts(shapes: &[ClippedShape]) -> usize {
 /// One of every component.
 fn everything(ui: &mut Ui) {
     let (mut text, mut on, mut n, mut choice) = (String::from("text"), true, 3, 2);
+    MenuBar::new().docked().show(ui, |ui| Menu::new("Docked").show(ui, |_| ()));
+    StatusBar::new().show(ui, |ui| ui.label("Status"));
+    Sidebar::left("everything").show(ui, |ui| ui.label("Sidebar"));
+    Page::new().show(ui, |ui| ui.label("Page"));
     Card::new("Title").show(ui, |ui| {
         for kind in [ButtonKind::Primary, ButtonKind::Secondary, ButtonKind::Quiet, ButtonKind::Danger] {
             Button::new("Button").kind(kind).show(ui);
@@ -1108,4 +1112,114 @@ fn a_table_low_on_a_page_that_scrolls_has_the_height_it_needs() {
         });
     }
     assert_eq!(heights, [6.0 * 36.0, 300.0, 3.0 * 36.0]);
+}
+
+/// Draws a whole window a few times, and returns the texts of the last frame.
+fn window(ctx: &Context, mut draw: impl FnMut(&mut Ui)) -> Vec<(String, Rect)> {
+    let mut shapes = vec![];
+    (0..40).for_each(|_| shapes = frame(ctx, vec![], &mut draw));
+    texts(&shapes)
+}
+
+fn find(texts: &[(String, Rect)], text: &str) -> Option<Rect> {
+    texts.iter().find(|(t, _)| t == text).map(|(_, r)| *r)
+}
+
+#[test]
+fn a_window_is_divided_between_its_parts_in_every_style() {
+    for style in Style::ALL {
+        let ctx = with(Theme::new(style.clone(), Palette::MONO_DARK));
+        let mut rest = Rect::NOTHING;
+        let shown = window(&ctx, |ui| {
+            MenuBar::new().docked().show(ui, |ui| ui.label("menu"));
+            StatusBar::new().show(ui, |ui| ui.label("status"));
+            Sidebar::left("a").width(150.0).show(ui, |ui| ui.label("left"));
+            Sidebar::right("b").width(100.0).show(ui, |ui| ui.label("right"));
+            Page::new().show(ui, |ui| rest = ui.max_rect());
+            notify(ui.ctx(), Status::Ok, "notice");
+            show_notices(ui);
+        });
+        let at = |t: &str| find(&shown, t).unwrap_or_else(|| panic!("{}: no {t}", style.name));
+        assert!(at("menu").bottom() < rest.top() && at("status").top() > rest.bottom(), "{}: {rest}", style.name);
+        assert!(at("left").right() < rest.left() && at("right").left() > rest.right(), "{}: {rest}", style.name);
+        assert!((150.0..250.0).contains(&rest.left()) && at("status").bottom() <= 800.0, "{}: {rest}", style.name);
+        assert!(at("notice").bottom() < at("status").top() - 10.0, "above the status bar");
+        assert!(at("menu").left() < 30.0 && at("status").left() < 30.0, "they reach the edges");
+    }
+}
+
+#[test]
+fn the_parts_of_a_window_have_a_theme_of_their_own_when_given() {
+    let ctx = with(Theme::new(Style::SOFT, Palette::MONO_DARK));
+    let mut seen = vec![];
+    frame(&ctx, vec![], |ui| {
+        seen.clear();
+        let mut see = |ui: &mut Ui| seen.push((theme(ui).style.name.clone(), ui.spacing().button_padding == theme(ui).padding()));
+        MenuBar::new().docked().style(Style::PLAIN).show(ui, &mut see);
+        StatusBar::new().style(Style::TECHNICAL).show(ui, &mut see);
+        Sidebar::left("a").style(Style::OUTLINE).show(ui, &mut see);
+        Page::new().style(Style::RAISED).show(ui, &mut see);
+        see(ui);
+    });
+    let names: Vec<_> = seen.iter().map(|(n, _)| n.as_ref()).collect();
+    assert_eq!(names, ["Plain", "Technical", "Outline", "Raised", "Soft"]);
+    assert!(seen.iter().all(|(_, follows)| *follows), "egui's own widgets follow: {seen:?}");
+}
+
+#[test]
+fn a_sidebar_opens_and_closes_and_the_page_takes_its_room() {
+    let ctx = with(Theme::default());
+    let left = |mut open: bool| {
+        let mut left = 0.0;
+        for i in 0..40 {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(600.0, 800.0))),
+                time: Some(f64::from(u8::from(open)) * 10.0 + f64::from(i) * 0.1),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                Sidebar::left("a").open(&mut open).show(ui, |_| ());
+                Page::new().show(ui, |ui| left = ui.max_rect().left());
+            });
+            out.textures_delta.clear();
+        }
+        left
+    };
+    let closed = left(false);
+    assert!(closed < 30.0, "{closed}");
+    let open = left(true);
+    assert!((220.0..260.0).contains(&open), "{open}");
+}
+
+#[test]
+fn a_fixed_page_gives_a_long_table_the_height_there_is() {
+    let ctx = with(Theme::default());
+    let (mut drawn, mut bottom) = (0, 0.0);
+    window(&ctx, |ui| {
+        drawn = 0;
+        StatusBar::new().show(ui, |ui| ui.label("status"));
+        Page::new().fixed().show(ui, |ui| {
+            Table::new(&[Column::new("A")]).show(ui, 100_000, |_| drawn += 1);
+            bottom = ui.min_rect().bottom();
+        });
+    });
+    assert!((15..25).contains(&drawn), "{drawn}");
+    assert!((700.0..780.0).contains(&bottom), "{bottom}");
+}
+
+#[test]
+fn a_menu_in_a_docked_bar_opens() {
+    let ctx = with(Theme::default());
+    let run = |events| {
+        let mut open = false;
+        frame(&ctx, events, |ui| {
+            MenuBar::new().docked().show(ui, |ui| open = Menu::new("File").show(ui, |ui| MenuItem::new("Item").show(ui)).is_some());
+            Page::new().show(ui, |_| ());
+        });
+        open
+    };
+    run(vec![]);
+    run(button(pos2(25.0, 18.0), true));
+    run(button(pos2(25.0, 18.0), false));
+    assert!(run(vec![]));
 }

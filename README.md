@@ -32,7 +32,7 @@ Whatever a section or component does not name keeps following the app, so your u
 
 ## Components
 
-`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Table` `Menu` `MenuBar` `Card` `Progress` `Dialog`, short notices with `notify`, and a tooltip on any of them
+`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Table` `Menu` `MenuBar` `Card` `Progress` `Dialog`, the parts of a window with `Page` `Sidebar` `StatusBar`, short notices with `notify`, and a tooltip on any of them
 
 egui's own widgets take the theme's colours, corners, spacing and fonts.
 

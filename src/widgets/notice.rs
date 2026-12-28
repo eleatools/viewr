@@ -1,6 +1,9 @@
 //! Short messages in the corner of the window that go away by themselves.
 
-use super::status::{Status, cross};
+use super::{
+    status::{Status, cross},
+    window::bottom,
+};
 use crate::theme::theme;
 use egui::{
     Area, Context, CursorIcon, Id, LayerId, Order, Rect, Sense, Ui, ViewportId, WidgetInfo, accesskit, pos2, text::LayoutJob, vec2,
@@ -100,7 +103,7 @@ pub fn show_notices(ui: &Ui) {
         return;
     }
 
-    let (t, corner) = (theme(ui), (ctx.content_rect().right_bottom() - vec2(EDGE, EDGE)).floor());
+    let (t, corner) = (theme(ui), (pos2(ctx.content_rect().right(), bottom(ctx)) - vec2(EDGE, EDGE)).floor());
     let (pad, symbol, close) = (vec2(12.0, 10.0), t.text_size * 1.2, 12.0);
     let width = (ctx.content_rect().width() - 2.0 * EDGE).clamp(120.0, 340.0).floor();
     let left = pad.x + symbol + 8.0;

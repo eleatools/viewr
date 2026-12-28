@@ -53,6 +53,7 @@ mod table;
 mod tabs;
 mod text_input;
 mod toggle;
+mod window;
 
 pub use button::{Button, ButtonKind};
 pub use card::Card;
@@ -68,6 +69,7 @@ pub use table::{Column, Sort, Table, TableResponse, TableRow};
 pub use tabs::Tabs;
 pub use text_input::TextInput;
 pub use toggle::{Checkbox, Radio, Switch};
+pub use window::{Page, Sidebar, StatusBar};
 
 #[cfg(test)]
 pub(crate) use button::colors as button_colors;

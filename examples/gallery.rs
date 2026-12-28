@@ -2,10 +2,11 @@
 //!
 //!     cargo run --example gallery
 
-use eframe::egui::{self, Color32, Ui};
+use eframe::egui::{self, Align, Color32, Layout, Ui};
 use viewr::{
-    Answer, Button, Card, Checkbox, Column, Density, Dialog, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Palette, Progress, Radio,
-    Slider, Sort, Status, Style, Switch, Table, Tabs, TextInput, Theme, install, notify, show_notices, theme, theme_scope,
+    Answer, Button, Card, Checkbox, Column, Density, Dialog, Dropdown, Field, Fonts, Menu, MenuBar, MenuItem, Page, Palette, Progress,
+    Radio, Sidebar, Slider, Sort, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, install, notify, show_notices, theme,
+    theme_scope,
 };
 
 /// The dialog that a form has open.
@@ -66,7 +67,7 @@ impl Form {
     }
 
     fn show(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             Tabs::new(&mut self.page, &["General", "Sharing", "Files"], |s| s.to_string()).show(ui);
             Menu::new("More").show(ui, |ui| {
                 if MenuItem::new("Rename…").show(ui).clicked() {
@@ -173,14 +174,14 @@ impl Form {
         Dropdown::new(&mut self.every, &["Every day", "Every week", "Never"], |s| s.to_string()).show(ui);
         Checkbox::new(&mut self.summary, "Send a summary").show(ui);
         Switch::new(&mut self.active, "Active").show(ui);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for n in 1..=3 {
                 Radio::new(&mut self.copies, n, n.to_string()).tooltip("How many copies to keep").show(ui);
             }
         });
         Slider::new(&mut self.amount, 0.0..=1.0).show(ui);
         Progress::new(self.amount).show(ui);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if Button::new("Save").primary().show(ui).clicked() {
                 match self.name.trim() {
                     "" => notify(ui.ctx(), Status::Warn, "The project has no name yet"),
@@ -190,7 +191,7 @@ impl Form {
             Button::new("Preview").show(ui);
             Button::new("Skip").quiet().show(ui);
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if Button::new("Delete…").danger().show(ui).clicked() {
                 self.open = Some(Open::Delete);
             }
@@ -206,6 +207,7 @@ struct Gallery {
     email: String,
     failed: bool,
     number: Option<usize>,
+    sidebar: bool,
 }
 
 impl Gallery {
@@ -224,11 +226,12 @@ impl Gallery {
             email: "someone at example.com".into(),
             failed: false,
             number: None,
+            sidebar: true,
         }
     }
 
     fn menus(&mut self, ui: &mut Ui) {
-        MenuBar::new().show(ui, |ui| {
+        MenuBar::new().docked().show(ui, |ui| {
             Menu::new("File").show(ui, |ui| {
                 if MenuItem::new("Reset the forms").show(ui).clicked() {
                     self.forms.fill(Form::new());
@@ -239,6 +242,10 @@ impl Gallery {
                 }
             });
             Menu::new("View").show(ui, |ui| {
+                if MenuItem::new("Sidebar").checked(self.sidebar).show(ui).clicked() {
+                    self.sidebar = !self.sidebar;
+                }
+                ui.separator();
                 Menu::new("Style").show(ui, |ui| {
                     for style in &self.styles {
                         if MenuItem::new(style.name.clone()).checked(*style == self.theme.style).show(ui).clicked() {
@@ -258,32 +265,33 @@ impl Gallery {
     }
 
     fn settings(&mut self, ui: &mut Ui) {
-        let before = self.theme.clone();
-        self.menus(ui);
-        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Q)) {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-        ui.horizontal(|ui| {
-            ui.label("Style");
-            Dropdown::new(&mut self.theme.style, &self.styles, |s| s.name.to_string()).width(150.0).show(ui);
-            ui.label("Palette");
-            Dropdown::new(&mut self.theme.palette, &Palette::ALL, |p| p.name.to_string()).width(150.0).show(ui);
-            ui.label("Fonts");
-            Dropdown::new(&mut self.theme.fonts, &[Fonts::plex(), Fonts::inter(), Fonts::EGUI], |f| f.name.to_string())
-                .width(130.0)
-                .show(ui);
-            let mut compact = self.theme.density == Density::Compact;
-            Switch::new(&mut compact, "Compact").show(ui);
-            self.theme.density = if compact { Density::Compact } else { Density::Comfortable };
+        let width = ui.available_width();
+        ui.weak("Style");
+        Dropdown::new(&mut self.theme.style, &self.styles, |s| s.name.to_string()).width(width).show(ui);
+        ui.weak("Palette");
+        Dropdown::new(&mut self.theme.palette, &Palette::ALL, |p| p.name.to_string()).width(width).show(ui);
+        ui.weak("Fonts");
+        let fonts = [Fonts::plex(), Fonts::inter(), Fonts::EGUI];
+        Dropdown::new(&mut self.theme.fonts, &fonts, |f| f.name.to_string()).width(width).show(ui);
+        ui.weak("Text size");
+        Slider::new(&mut self.theme.text_size, 11.0..=18.0).step(0.5).show(ui);
+        let mut compact = self.theme.density == Density::Compact;
+        Switch::new(&mut compact, "Compact").show(ui);
+        self.theme.density = if compact { Density::Compact } else { Density::Comfortable };
+    }
+
+    fn status(&mut self, ui: &mut Ui) {
+        ui.label(format!("{}, {}", self.theme.style.name, self.theme.palette.name));
+        ui.separator();
+        let files: usize = self.forms.iter().map(|f| f.files.len()).sum();
+        ui.label(format!("{files} files"));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            Progress::new(self.forms[0].amount).width(120.0).tooltip("Follows the slider in the first card").show(ui);
+            ui.label("Progress");
         });
-        if self.theme != before {
-            install(ui.ctx(), self.theme.clone());
-        }
     }
 
     fn contents(&mut self, ui: &mut Ui) {
-        self.settings(ui);
-        ui.add_space(4.0);
         ui.weak("Each card has a style of its own. Colours, fonts and density follow the app.");
         let (own, rest) = self.forms.split_at_mut(Style::ALL.len());
         let mut cards = Style::ALL.into_iter().zip(own);
@@ -350,17 +358,25 @@ impl Gallery {
 
 impl eframe::App for Gallery {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-        let ground = egui::Frame::NONE.fill(theme(ui).palette.bg).inner_margin(20);
-        ground.show(ui, |ui| {
-            ui.set_min_size(ui.available_size());
-            egui::ScrollArea::vertical().show(ui, |ui| self.contents(ui));
-        });
+        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Q)) {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        let before = self.theme.clone();
+        self.menus(ui);
+        StatusBar::new().show(ui, |ui| self.status(ui));
+        let mut open = self.sidebar;
+        Sidebar::left("theme").open(&mut open).show(ui, |ui| self.settings(ui));
+        self.sidebar = open;
+        Page::new().show(ui, |ui| self.contents(ui));
         show_notices(ui);
+        if self.theme != before {
+            install(ui.ctx(), self.theme.clone());
+        }
     }
 }
 
 fn main() -> eframe::Result {
-    let viewport = egui::ViewportBuilder::default().with_inner_size([1180.0, 860.0]);
+    let viewport = egui::ViewportBuilder::default().with_inner_size([1360.0, 860.0]);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
         "viewr gallery",
