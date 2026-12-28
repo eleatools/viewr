@@ -44,4 +44,4 @@ viewr needs only egui, so it works in any program on egui 0.38. It builds with R
 
 ## Licences
 
-viewr is under the MIT licence; see [LICENSE](LICENSE). The bundled fonts are under the SIL Open Font License; the licence files are in `assets/fonts`.
+viewr is under the [MIT](LICENSE-MIT) or the [Apache 2.0](LICENSE-APACHE) licence, whichever you prefer. The bundled fonts are under the SIL Open Font License; the licence files are in `assets/fonts`.
