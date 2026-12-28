@@ -1,0 +1,45 @@
+//! Ready-made components for [egui], in several styles that can be mixed in one app.
+//!
+//! ```no_run
+//! use viewr::{Button, Card, Palette, Style, TextInput, Theme};
+//!
+//! # fn app(ctx: &egui::Context, ui: &mut egui::Ui, name: &mut String) {
+//! // Once, at start: the theme of the whole app.
+//! viewr::install(ctx, Theme::new(Style::SOFT, Palette::TEAL_DARK));
+//!
+//! // In every frame: components find the theme by themselves.
+//! Card::new("Project").show(ui, |ui| {
+//!     TextInput::new(name).hint("Name").show(ui);
+//!     if Button::new("Save").primary().show(ui).clicked() { /* … */ }
+//! });
+//! # }
+//! ```
+//!
+//! # Themes
+//!
+//! A [`Theme`] is a [`Style`] (shapes, spacing, how each component is drawn), a [`Palette`] (colours) and [`Fonts`]. Each can
+//! be replaced without touching the others, so every style works with every palette.
+//!
+//! A component uses the nearest theme:
+//!
+//! 1. its own: `Button::new("Publish").accent(green)`; every component has `style`, `palette` and `accent`;
+//! 2. that of the section it is in, made with [`theme_scope`];
+//! 3. that of the app, set with [`install`].
+//!
+//! A section or a component changes only what it names. One that sets an accent still follows the app's style, also when the
+//! user changes it in your settings.
+//!
+//! egui's own widgets follow the theme's colours, corners, spacing and fonts, inside sections too.
+
+#![deny(missing_docs)]
+#![forbid(unsafe_code)]
+
+mod theme;
+mod widgets;
+
+pub use egui;
+pub use theme::{Bar, Field, Fill, Fonts, Palette, Style, Theme, install, theme, theme_scope};
+pub use widgets::{Button, ButtonKind, Card, Checkbox, Dropdown, Progress, Slider, Switch, TextInput};
+
+#[cfg(test)]
+mod tests;

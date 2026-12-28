@@ -1,0 +1,26 @@
+[package]
+name = "viewr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT AND OFL-1.1"
+description = "Ready-made components for egui, in several styles that can be mixed in one app"
+readme = "README.md"
+keywords = ["egui", "gui", "theme", "widgets", "components"]
+categories = ["gui"]
+publish = false
+
+[features]
+default = ["fonts"]
+# Bundles IBM Plex, Inter and JetBrains Mono (1.7 MB). Without it, `Fonts::EGUI` or fonts of your own are used.
+fonts = []
+
+[dependencies]
+egui = "0.38"
+
+[dev-dependencies]
+eframe = "0.38"
+
+# Interfaces are slow to use without any optimisation.
+[profile.dev]
+opt-level = 1

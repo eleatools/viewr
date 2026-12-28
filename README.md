@@ -1,0 +1,47 @@
+# viewr
+
+Ready-made components for [egui](https://github.com/emilk/egui), in several styles that can be mixed in one app.
+
+```rust
+// Once, at start: the theme of the whole app.
+viewr::install(ctx, Theme::new(Style::SOFT, Palette::TEAL_DARK));
+
+// In every frame: components find the theme by themselves.
+Card::new("Project").show(ui, |ui| {
+    TextInput::new(&mut name).hint("Name").show(ui);
+    if Button::new("Save").primary().show(ui).clicked() { /* … */ }
+});
+```
+
+## Themes
+
+A theme is a style, a palette and fonts. Every style works with every palette.
+
+- **Styles:** Soft, Plain and Technical, or your own made from one of them.
+- **Palettes:** Mono, Teal, Field and Brick, each dark and light, or your own from three colours.
+- **Fonts:** IBM Plex, Inter with JetBrains Mono, egui's, or your own.
+
+A theme applies to the app, to a section, or to one component, and the nearest one wins:
+
+```rust
+theme_scope(ui, |t| t.style(Style::TECHNICAL), |ui| { /* a section */ });
+Button::new("Publish").accent(green).show(ui);
+```
+
+Whatever a section or component does not name keeps following the app, so your users can still change it.
+
+## Components
+
+`Button` `TextInput` `Dropdown` `Checkbox` `Switch` `Slider` `Card` `Progress`
+
+egui's own widgets take the theme's colours, corners, spacing and fonts.
+
+## Try it
+
+    cargo run --example gallery
+
+viewr needs only egui, so it works in any egui program. The `fonts` feature, on by default, bundles the typefaces (1.7 MB).
+
+## Licences
+
+viewr is under the MIT licence; see [LICENSE](LICENSE). The bundled fonts are under the SIL Open Font License; the licence files are in `assets/fonts`.

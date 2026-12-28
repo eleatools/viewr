@@ -1,0 +1,113 @@
+//! Finding the theme that applies, and setting it for the app, a section or one component.
+
+use super::{Palette, Style, Theme, fonts};
+use egui::{Color32, Context, Id, Ui, UiBuilder, UiStackInfo};
+use std::sync::Arc;
+
+const TAG: &str = "viewr.theme";
+
+/// The theme given to `install`, and the one being drawn with.
+#[derive(Clone, Default)]
+struct Installed {
+    wanted: Option<Arc<Theme>>,
+    current: Option<Arc<Theme>>,
+}
+
+/// Changes the theme between frames, so that no frame is drawn half in one theme and half in another, and the fonts are
+/// loaded before they are used.
+struct Switch;
+
+impl egui::Plugin for Switch {
+    fn debug_name(&self) -> &'static str {
+        "viewr theme"
+    }
+    fn setup(&mut self, ctx: &Context) {
+        fonts::add(ctx);
+    }
+    // Before the pass rather than at its beginning, when egui has already copied its style for the frame.
+    fn input_hook(&mut self, ctx: &Context, _: &mut egui::RawInput) {
+        let Some(theme) = ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).wanted.take()) else { return };
+        ctx.set_theme(if theme.palette.dark { egui::Theme::Dark } else { egui::Theme::Light });
+        ctx.all_styles_mut(|s| theme.apply(s));
+        ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).current = Some(theme));
+    }
+}
+
+/// Sets the theme of the app, from the next frame on. Call it at start, and again whenever the theme changes, such as from
+/// your settings. It needs nothing but egui's context, so it works in any egui program.
+pub fn install(ctx: &Context, theme: Theme) {
+    ctx.add_plugin(Switch);
+    ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).wanted = Some(Arc::new(theme)));
+    ctx.request_repaint();
+}
+
+/// The theme that applies here: that of the nearest section, or else the app's. Use its colours when drawing something of
+/// your own.
+///
+/// Before the first [`install`] has taken effect, this is the default theme with egui's fonts.
+pub fn theme(ui: &Ui) -> Arc<Theme> {
+    if let Some(t) = ui.stack().iter().find_map(|node| node.tags().get_downcast::<Arc<Theme>>(TAG)) {
+        return t.clone();
+    }
+    let installed = ui.ctx().data(|d| d.get_temp::<Installed>(Id::unique(TAG)));
+    installed.and_then(|i| i.current).unwrap_or_else(|| Arc::new(Theme::default().fonts(super::Fonts::EGUI)))
+}
+
+/// Draws `contents` as a section with a theme of its own. `change` is given the theme that applies here and returns the
+/// section's, so whatever it leaves alone keeps following the app:
+///
+/// ```
+/// # fn draw(ui: &mut egui::Ui) {
+/// viewr::theme_scope(ui, |t| t.style(viewr::Style::TECHNICAL), |ui| {
+///     viewr::Button::new("Run").show(ui);
+/// });
+/// # }
+/// ```
+///
+/// The lists that viewr's components open belong to their section. A window or popup opened with egui starts from the app's
+/// theme; pass the section's on by taking `theme(ui)` outside and calling `theme_scope` with it inside.
+pub fn theme_scope<R>(ui: &mut Ui, change: impl FnOnce(Theme) -> Theme, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let t = Arc::new(change(Theme::clone(&theme(ui))));
+    let info = carry(UiStackInfo::default(), &t);
+    ui.scope_builder(UiBuilder::new().ui_stack_info(info), |ui| {
+        t.apply(ui.style_mut());
+        contents(ui)
+    })
+    .inner
+}
+
+/// Marks a `Ui` with the theme of its contents.
+pub(crate) fn carry(info: UiStackInfo, theme: &Arc<Theme>) -> UiStackInfo {
+    info.with_tag_value(TAG, theme.clone())
+}
+
+/// What one component changes about the theme around it.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct Overrides {
+    pub style: Option<Style>,
+    pub palette: Option<Palette>,
+    pub accent: Option<Color32>,
+}
+
+impl Overrides {
+    /// Draws a component with its theme. Only one that differs from what surrounds it gets a section of its own.
+    pub fn enter<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
+        let Self { style, palette, accent } = self;
+        if style.is_none() && palette.is_none() && accent.is_none() {
+            let t = theme(ui);
+            return draw(ui, &t);
+        }
+        let change = |mut t: Theme| {
+            t.style = style.unwrap_or(t.style);
+            t.palette = palette.unwrap_or(t.palette);
+            match accent {
+                Some(accent) => t.accent(accent),
+                None => t,
+            }
+        };
+        theme_scope(ui, change, |ui| {
+            let t = theme(ui);
+            draw(ui, &t)
+        })
+    }
+}
