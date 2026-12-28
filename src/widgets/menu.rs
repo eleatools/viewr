@@ -21,7 +21,7 @@ const BAR_GAP: f32 = 2.0;
 /// Space between the arrow of a button and its padding.
 const ARROW_IN: f32 = 1.0;
 /// Places in a row, from its nearest end: its contents, the middle of a tick and the text after one, and the middle of an arrow.
-const PAD: f32 = 8.0;
+pub(super) const PAD: f32 = 8.0;
 const TICK_AT: f32 = 16.0;
 const AFTER_TICK: f32 = 30.0;
 const ARROW_AT: f32 = 13.0;
@@ -217,7 +217,7 @@ fn beside<R>(ui: &mut Ui, t: &Arc<Theme>, label: &str, width: f32, items: impl F
 
 /// What stands at the end of a row.
 #[derive(Default)]
-enum End<'a> {
+pub(super) enum End<'a> {
     #[default]
     Nothing,
     Keys(&'a str),
@@ -225,16 +225,16 @@ enum End<'a> {
 }
 
 #[derive(Default)]
-struct Row<'a> {
-    label: &'a str,
-    end: End<'a>,
-    checked: Option<bool>,
-    danger: bool,
-    open: bool,
-    role: Role,
+pub(super) struct Row<'a> {
+    pub label: &'a str,
+    pub end: End<'a>,
+    pub checked: Option<bool>,
+    pub danger: bool,
+    pub open: bool,
+    pub role: Role,
 }
 
-fn row(ui: &mut Ui, t: &Theme, row: Row<'_>) -> Response {
+pub(super) fn row(ui: &mut Ui, t: &Theme, row: Row<'_>) -> Response {
     let Row { label, end, checked, danger, open, role } = row;
     let p = &t.palette;
     let color = if danger { p.error } else { p.text };

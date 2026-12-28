@@ -104,3 +104,35 @@ pub(super) fn window_mark(t: &Theme, c: Pos2, mark: WindowMark, color: Color32) 
         WindowMark::Close => Shape::Vec(vec![segment(vec2(-r, -r), vec2(r, r)), segment(vec2(-r, r), vec2(r, -r))]),
     }
 }
+
+/// The width of the mark of a file or a folder, the space it takes before text, and the width of its lines.
+#[cfg(feature = "file-picker")]
+pub(super) const MARK_SIZE: f32 = 14.0;
+#[cfg(feature = "file-picker")]
+pub(super) const MARK_ROOM: f32 = 22.0;
+#[cfg(feature = "file-picker")]
+const MARK_LINE: f32 = 1.2;
+/// How strongly a folder is filled.
+#[cfg(feature = "file-picker")]
+const FOLDER: f32 = 0.35;
+
+#[cfg(feature = "file-picker")]
+pub(super) fn folder(t: &Theme, c: Pos2, color: Color32) -> Shape {
+    let points = [(-6.5, -5.0), (-1.5, -5.0), (0.0, -3.0), (6.5, -3.0), (6.5, 5.0), (-6.5, 5.0)];
+    let at = |(x, y)| c + vec2(x, y) * t.scaled(1.0);
+    // Filled in two parts, as a shape with a corner that turns inwards cannot be filled as one.
+    let body = Rect::from_min_max(at((-6.5, -3.0)), at((6.5, 5.0)));
+    let tab = Rect::from_min_max(at((-6.5, -5.0)), at((-1.0, -3.0)));
+    let fill = color.gamma_multiply(FOLDER);
+    let line = Shape::closed_line(points.map(at).to_vec(), Stroke::new(t.scaled(MARK_LINE), color));
+    Shape::Vec(vec![Shape::rect_filled(body, 0.0, fill), Shape::rect_filled(tab, 0.0, fill), line])
+}
+
+#[cfg(feature = "file-picker")]
+pub(super) fn file(t: &Theme, c: Pos2, color: Color32) -> Shape {
+    let at = |(x, y)| c + vec2(x, y) * t.scaled(1.0);
+    let line = Stroke::new(t.scaled(MARK_LINE), color);
+    let page = [(-4.5, -6.5), (1.5, -6.5), (4.5, -3.5), (4.5, 6.5), (-4.5, 6.5)];
+    let fold = [(1.5, -6.5), (1.5, -3.5), (4.5, -3.5)];
+    Shape::Vec(vec![Shape::closed_line(page.map(at).to_vec(), line), Shape::line(fold.map(at).to_vec(), line)])
+}

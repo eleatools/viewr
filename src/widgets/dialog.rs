@@ -61,7 +61,7 @@ pub struct Dialog {
     other: Option<String>,
     cancel: Option<String>,
     width: Option<f32>,
-    over: Overrides,
+    pub(super) over: Overrides,
 }
 
 component!(container [] Dialog);

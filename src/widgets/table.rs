@@ -247,6 +247,7 @@ impl<'a> Table<'a> {
                     name: None,
                     response: r,
                     between,
+                    indent: 0.0,
                 };
                 row(&mut cells);
                 let TableRow { name, response: r, .. } = cells;
@@ -422,6 +423,8 @@ pub struct TableRow<'a> {
     name: Option<String>,
     response: Response,
     between: Vec2,
+    /// Room before the text of the next cell.
+    indent: f32,
 }
 
 impl TableRow<'_> {
@@ -440,6 +443,19 @@ impl TableRow<'_> {
         let x = if right { rect.right() - text.size().x } else { rect.left() };
         let painter = self.ui.painter().with_clip_rect(rect.intersect(self.ui.clip_rect()));
         painter.galley(pos2(x, rect.center().y - text.size().y / 2.0), text, color);
+    }
+
+    /// The same with a mark before the text.
+    #[cfg(feature = "file-picker")]
+    pub(super) fn marked(&mut self, text: String, mark: fn(&Theme, egui::Pos2, Color32) -> Shape) {
+        let (lane, before) = (self.lanes.get(self.next).copied(), self.t.scaled(super::marks::MARK_ROOM));
+        let left = lane.map_or(self.rect.right(), |l| l.0) + pad(self.t);
+        let clip = self.rect.with_max_x(lane.map_or(left, |l| l.1)).intersect(self.ui.clip_rect());
+        let c = pos2(left + self.t.scaled(super::marks::MARK_SIZE) / 2.0, self.rect.center().y);
+        self.ui.painter().with_clip_rect(clip).add(mark(self.t, c, self.t.palette.muted));
+        self.indent = before;
+        self.text(text);
+        self.indent = 0.0;
     }
 
     /// Fills a cell with components of your own, side by side.
@@ -470,6 +486,7 @@ impl TableRow<'_> {
         let right = self.columns.get(self.next).is_some_and(|c| c.right);
         self.next += 1;
         let pad = pad(self.t).min((to - from) / 2.0);
-        (Rect::from_x_y_ranges(from + pad..=to - pad, self.rect.y_range()), right)
+        let start = (from + pad + self.indent).min(to - pad);
+        (Rect::from_x_y_ranges(start..=to - pad, self.rect.y_range()), right)
     }
 }

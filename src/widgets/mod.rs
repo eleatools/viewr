@@ -43,6 +43,8 @@ mod button;
 mod card;
 mod dialog;
 mod dropdown;
+#[cfg(feature = "file-picker")]
+mod file_picker;
 mod grid;
 mod marks;
 mod menu;
@@ -62,6 +64,8 @@ pub use button::{Button, ButtonKind};
 pub use card::Card;
 pub use dialog::{Answer, Dialog};
 pub use dropdown::Dropdown;
+#[cfg(feature = "file-picker")]
+pub use file_picker::{FilePicker, Picked, PickerWords};
 pub use grid::{Grid, GridCells};
 pub use menu::{Menu, MenuBar, MenuItem};
 pub use notice::{Notices, notify, show_notices};

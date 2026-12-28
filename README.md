@@ -53,7 +53,7 @@ Whatever a section or component does not name keeps following the app, so your u
 
 ## Components
 
-`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Table` `Menu` `MenuBar` `Card` `Grid` `Progress` `Dialog`, the parts of a window with `Page` `Sidebar` `StatusBar`, a `TitleBar` of your own in place of the system's, short notices with `notify`, and a tooltip on any of them
+`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Table` `Menu` `MenuBar` `Card` `Grid` `Progress` `Dialog`, the parts of a window with `Page` `Sidebar` `StatusBar`, a `TitleBar` of your own in place of the system's, short notices with `notify`, a `FilePicker`, and a tooltip on any of them
 
 egui's own widgets take the theme's colours, corners, spacing and fonts.
 
@@ -67,9 +67,10 @@ egui's own widgets take the theme's colours, corners, spacing and fonts.
 | [`settings`](examples/settings.rs) | a form in pages, errors, and a question before changes are lost |
 | [`files`](examples/files.rs) | a table to sort and select in, menus, and a status bar |
 | [`themes`](examples/themes.rs) | a palette, a style and sizes of your own, for the app, a section or one component |
+| [`picker`](examples/picker.rs) | choosing files, a folder and where to save; add `--features file-picker` |
 | [`gallery`](examples/gallery.rs) | every component in every style |
 
-viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (0.8 MB).
+viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (0.8 MB). The `file-picker` feature, off by default, adds the `FilePicker`: it gives your app the paths that were chosen, and leaves reading and writing to it.
 
 ## Licences
 

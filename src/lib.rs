@@ -45,6 +45,8 @@ pub use widgets::{
     Progress, Radio, Sidebar, Slider, Sort, Status, StatusBar, Switch, Table, TableResponse, TableRow, Tabs, TextInput, TitleBar,
     WindowButton, notify, show_notices, tooltip,
 };
+#[cfg(feature = "file-picker")]
+pub use widgets::{FilePicker, Picked, PickerWords};
 
 #[cfg(test)]
 mod tests;
