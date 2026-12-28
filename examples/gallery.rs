@@ -292,6 +292,8 @@ impl Gallery {
     }
 
     fn contents(&mut self, ui: &mut Ui) {
+        // egui's columns stop the program when the gaps between them no longer fit.
+        ui.set_min_width(600.0);
         ui.weak("Each card has a style of its own. Colours, fonts and density follow the app.");
         let (own, rest) = self.forms.split_at_mut(Style::ALL.len());
         let mut cards = Style::ALL.into_iter().zip(own);

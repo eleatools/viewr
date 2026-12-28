@@ -1223,3 +1223,18 @@ fn a_menu_in_a_docked_bar_opens() {
     run(button(pos2(25.0, 18.0), false));
     assert!(run(vec![]));
 }
+
+#[test]
+fn no_window_is_too_small() {
+    for style in Style::ALL {
+        let ctx = with(Theme::new(style, Palette::MONO_DARK));
+        for size in (0..=75).rev().map(|i| i as f32 * 4.0) {
+            for screen in [vec2(size, 800.0), vec2(600.0, size), vec2(size, size)] {
+                let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, screen)), ..Default::default() };
+                let mut out = ctx.run_ui(input, everything);
+                out.textures_delta.clear();
+                let _ = ctx.tessellate(out.shapes, 1.0);
+            }
+        }
+    }
+}
