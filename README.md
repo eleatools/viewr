@@ -13,6 +13,26 @@ Card::new("Project").show(ui, |ui| {
 });
 ```
 
+## Getting started
+
+An app with a window needs viewr and [eframe](https://crates.io/crates/eframe), which opens the window:
+
+```toml
+[dependencies]
+eframe = "0.38"
+viewr = "0.1"
+```
+
+[`examples/hello.rs`](examples/hello.rs) is a whole app in some thirty lines, to start from.
+
+Three things hold everywhere:
+
+- `install` sets the theme, once at start and again whenever the user picks another.
+- Components are drawn in every frame with `show`, and tell what happened: `.clicked()`, `.changed()`, or an answer from a `Dialog`. Your values stay in your own variables.
+- The bars and sidebars come first, then the `Page` in what is left, then `show_notices`.
+
+The window itself is eframe's, and so is the smallest size the user can give it: `with_min_inner_size`, as in [`examples/settings.rs`](examples/settings.rs).
+
 ## Themes
 
 A theme is a style, a palette, a density, fonts and sizes. Every style works with every palette, comfortable or compact.
@@ -40,6 +60,14 @@ egui's own widgets take the theme's colours, corners, spacing and fonts.
 ## Try it
 
     cargo run --example gallery
+
+| Example | What it shows |
+|---|---|
+| [`hello`](examples/hello.rs) | the smallest app |
+| [`settings`](examples/settings.rs) | a form in pages, errors, and a question before changes are lost |
+| [`files`](examples/files.rs) | a table to sort and select in, menus, and a status bar |
+| [`themes`](examples/themes.rs) | a palette, a style and sizes of your own, for the app, a section or one component |
+| [`gallery`](examples/gallery.rs) | every component in every style |
 
 viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (1.7 MB).
 
