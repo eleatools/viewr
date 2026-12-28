@@ -112,7 +112,9 @@ impl Theme {
             let shadow = egui::Shadow { offset: [0, (blur / 4) as i8], blur, spread: 0, color };
             out.push(shadow.as_shape(rect, round(corner)).into());
         }
-        out.push(self.surface(rect, corner, self.card_fill(), Stroke::new(s.border, p.line)));
+        // A list can lie on a card, so it is lighter and outlined in every style.
+        let (fill, border) = if floating { (p.raised, s.border.max(1.0)) } else { (self.card_fill(), s.border) };
+        out.push(self.surface(rect, corner, fill, Stroke::new(border, p.line)));
         if s.ornaments {
             let y = rect.top() + 1.5;
             out.push(Shape::line_segment([pos2(rect.left() + 22.0, y), pos2(rect.left() + 56.0, y)], Stroke::new(3.0, p.accent)));
@@ -123,6 +125,16 @@ impl Theme {
             }
         }
         Shape::Vec(out)
+    }
+
+    /// A small note floating above the rest.
+    pub(crate) fn floating(&self, rect: Rect) -> Shape {
+        let (p, corner) = (&self.palette, self.style.corner);
+        let color = Color32::from_black_alpha(if p.dark { 90 } else { 38 });
+        let shadow = egui::Shadow { offset: [0, 2], blur: 8, spread: 0, color };
+        // Always outlined, since it can lie on a card of the same colour.
+        let body = self.surface(rect, corner, p.raised, Stroke::new(1.0, p.line));
+        Shape::Vec(vec![shadow.as_shape(rect, round(corner)).into(), body])
     }
 
     /// Without a border, a card is told from what is behind it by a stronger fill.

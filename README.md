@@ -32,7 +32,7 @@ Whatever a section or component does not name keeps following the app, so your u
 
 ## Components
 
-`Button` `TextInput` `Dropdown` `Checkbox` `Switch` `Slider` `Card` `Progress`
+`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Menu` `Card` `Progress`, and a tooltip on any of them
 
 egui's own widgets take the theme's colours, corners, spacing and fonts.
 
@@ -40,7 +40,7 @@ egui's own widgets take the theme's colours, corners, spacing and fonts.
 
     cargo run --example gallery
 
-viewr needs only egui, so it works in any egui program. The `fonts` feature, on by default, bundles the typefaces (1.7 MB).
+viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (1.7 MB).
 
 ## Licences
 

@@ -2,7 +2,7 @@
 name = "viewr"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.96"
 license = "MIT AND OFL-1.1"
 description = "Ready-made components for egui, in several styles that can be mixed in one app"
 readme = "README.md"

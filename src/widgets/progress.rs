@@ -21,7 +21,7 @@ impl Progress {
     /// Draws the progress across the width there is.
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { fraction, over } = self;
-        over.enter(ui, |ui, t| {
+        over.show(ui, |ui, t| {
             let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
             r.widget_info(|| WidgetInfo::labeled(Role::ProgressIndicator, ui.is_enabled(), format!("{:.0} %", fraction * 100.0)));
             let (on, off, painter) = (t.palette.accent, mix(t.palette.panel, t.palette.text, 0.16), ui.painter());

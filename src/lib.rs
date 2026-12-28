@@ -38,8 +38,10 @@ mod theme;
 mod widgets;
 
 pub use egui;
-pub use theme::{Bar, Field, Fill, Fonts, Palette, Style, Theme, install, theme, theme_scope};
-pub use widgets::{Button, ButtonKind, Card, Checkbox, Dropdown, Progress, Slider, Switch, TextInput};
+pub use theme::{Bar, Field, Fill, Fonts, Palette, Style, TabBar, Theme, install, theme, theme_scope};
+pub use widgets::{
+    Button, ButtonKind, Card, Checkbox, Dropdown, Menu, MenuItem, Progress, Radio, Slider, Switch, Tabs, TextInput, tooltip,
+};
 
 #[cfg(test)]
 mod tests;

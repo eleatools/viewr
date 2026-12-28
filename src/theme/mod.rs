@@ -13,7 +13,7 @@ pub(crate) use palette::contrast;
 pub(crate) use palette::mix;
 pub(crate) use scope::{Overrides, carry};
 pub use scope::{install, theme, theme_scope};
-pub use style::{Bar, Field, Fill, Style};
+pub use style::{Bar, Field, Fill, Style, TabBar};
 
 use egui::{Color32, FontId};
 

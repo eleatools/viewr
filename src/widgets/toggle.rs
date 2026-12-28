@@ -1,4 +1,4 @@
-//! Things that are on or off.
+//! Things that are on or off, and one of several.
 
 use crate::theme::{Overrides, Theme, mix};
 use egui::{Color32, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
@@ -18,6 +18,23 @@ pub struct Switch<'a> {
     pub(super) over: Overrides,
 }
 
+/// One of a few options that are all in sight. For more of them, use a [`Dropdown`](crate::Dropdown).
+///
+/// ```
+/// # fn draw(ui: &mut egui::Ui, size: &mut u32) {
+/// for option in [10, 20, 50] {
+///     viewr::Radio::new(size, option, format!("{option} rows")).show(ui);
+/// }
+/// # }
+/// ```
+pub struct Radio<'a, T> {
+    value: &'a mut T,
+    option: T,
+    label: String,
+    pub(super) over: Overrides,
+}
+
+component!(['a, T: PartialEq] Radio<'a, T>);
 component!(['a] Checkbox<'a>);
 component!(['a] Switch<'a>);
 
@@ -32,12 +49,14 @@ fn toggle(
     size: Vec2,
     paint: impl FnOnce(&Painter, Rect, f32, f32),
 ) -> Response {
-    let gap = if label.is_empty() { 0.0 } else { 8.0 };
-    let room = (ui.available_width() - size.x - gap).max(0.0);
+    // The space after the text keeps it with its own mark when several stand in a row.
+    let (gap, after) = if label.is_empty() { (0.0, 0.0) } else { (8.0, 8.0) };
+    let room = (ui.available_width() - size.x - gap - after).max(0.0);
     let text = ui.painter().layout(label.to_owned(), t.text_font(), t.palette.text, room);
     let height = t.control_height().max(text.size().y);
-    let (rect, mut r) = ui.allocate_exact_size(vec2(size.x + gap + text.size().x, height), Sense::click());
-    if r.clicked() {
+    let (rect, mut r) = ui.allocate_exact_size(vec2(size.x + gap + text.size().x + after, height), Sense::click());
+    // Clicking an option that is chosen leaves it chosen.
+    if r.clicked() && !(role == Role::RadioButton && *on) {
         *on = !*on;
         r.mark_changed();
     }
@@ -71,7 +90,7 @@ impl<'a> Checkbox<'a> {
     /// Draws the box. The response is `changed` when it was clicked.
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { on, label, over } = self;
-        over.enter(ui, |ui, t| {
+        over.show(ui, |ui, t| {
             toggle(ui, t, Role::CheckBox, on, &label, Vec2::splat(18.0), |painter, rect, on, hover| {
                 let (fill, edge) = body(t, on, hover);
                 painter.add(t.surface(rect, t.style.corner * 0.6, fill, edge));
@@ -93,7 +112,7 @@ impl<'a> Switch<'a> {
     /// Draws the switch. The response is `changed` when it was clicked.
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { on, label, over } = self;
-        over.enter(ui, |ui, t| {
+        over.show(ui, |ui, t| {
             toggle(ui, t, Role::Switch, on, &label, vec2(36.0, 20.0), |painter, rect, on, hover| {
                 let (fill, edge) = body(t, on, hover);
                 painter.add(t.surface(rect, t.style.corner * 1.2, fill, edge));
@@ -102,5 +121,40 @@ impl<'a> Switch<'a> {
                 painter.add(t.surface(knob, t.style.corner, mix(t.palette.muted, t.palette.on_accent, on), Stroke::NONE));
             })
         })
+    }
+}
+
+impl<'a, T: PartialEq> Radio<'a, T> {
+    /// The choice of `option` for this value, with text beside it.
+    pub fn new(value: &'a mut T, option: T, label: impl Into<String>) -> Self {
+        Self { value, option, label: label.into(), over: Overrides::default() }
+    }
+    /// Draws the option. The response is `changed` when it was chosen and was not before.
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let Self { value, option, label, over } = self;
+        let mut on = *value == option;
+        let r = over.show(ui, |ui, t| {
+            toggle(ui, t, Role::RadioButton, &mut on, &label, Vec2::splat(18.0), |painter, rect, on, hover| {
+                let (fill, edge) = body(t, on, hover);
+                // Cut corners make a diamond, so that it is not taken for a check box.
+                let mark = |radius: f32, fill, edge| {
+                    let c = rect.center();
+                    if t.style.cut > 0.0 {
+                        let points = vec![c - vec2(0.0, radius), c + vec2(radius, 0.0), c + vec2(0.0, radius), c - vec2(radius, 0.0)];
+                        Shape::convex_polygon(points, fill, edge)
+                    } else {
+                        egui::epaint::CircleShape { center: c, radius, fill, stroke: edge }.into()
+                    }
+                };
+                painter.add(mark(8.5, fill, edge));
+                if on > 0.0 {
+                    painter.add(mark(3.5 * on, t.palette.on_accent, Stroke::NONE));
+                }
+            })
+        });
+        if r.changed() {
+            *value = option;
+        }
+        r
     }
 }

@@ -56,7 +56,7 @@ impl<'a, N: Numeric> Slider<'a, N> {
         let step = step.or(N::INTEGRAL.then_some(1.0));
         let (low, high) = (range.start().to_f64(), range.end().to_f64());
         let usable = low.is_finite() && high.is_finite() && low < high;
-        over.enter(ui, |ui, t| {
+        over.show(ui, |ui, t| {
             let width = width.unwrap_or_else(|| ui.available_width()).max(2.0 * HANDLE);
             let (rect, mut r) = ui.allocate_exact_size(vec2(width, t.control_height()), Sense::click_and_drag());
             let (left, length) = (rect.left() + HANDLE / 2.0, width - HANDLE);

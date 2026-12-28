@@ -37,6 +37,18 @@ pub enum Bar {
     Blocks,
 }
 
+/// How tabs are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TabBar {
+    /// Side by side in one bar, the chosen one raised.
+    Pills,
+    /// On a line, which is marked under the chosen one.
+    Line,
+    /// Separate boxes, the chosen one outlined in the accent.
+    Boxes,
+}
+
 /// How components are drawn, apart from colour. A style is data, so one of your own starts from another and changes what
 /// differs:
 ///
@@ -64,6 +76,8 @@ pub struct Style {
     pub field: Field,
     /// How progress is drawn.
     pub bar: Bar,
+    /// How tabs are drawn.
+    pub tabs: TabBar,
     /// Blur of the shadow under cards. 0 for none; lists that open always have a small one.
     pub shadow: u8,
     /// An accent tab on the top edge of cards and hatch marks on the bottom edge.
@@ -90,6 +104,7 @@ impl Style {
         fill: Fill::Tint,
         field: Field::Filled,
         bar: Bar::Smooth,
+        tabs: TabBar::Pills,
         shadow: 18,
         ornaments: false,
         caps: false,
@@ -107,6 +122,7 @@ impl Style {
         fill: Fill::Solid,
         field: Field::Boxed,
         bar: Bar::Smooth,
+        tabs: TabBar::Line,
         shadow: 0,
         ornaments: false,
         caps: false,
@@ -124,6 +140,7 @@ impl Style {
         fill: Fill::Hollow,
         field: Field::Underlined,
         bar: Bar::Blocks,
+        tabs: TabBar::Boxes,
         shadow: 0,
         ornaments: true,
         caps: true,

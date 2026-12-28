@@ -47,6 +47,9 @@ fn everything(ui: &mut Ui) {
         Dropdown::new(&mut choice, &[1, 2, 3], |n| n.to_string()).show(ui);
         Checkbox::new(&mut on, "Checkbox").show(ui);
         Switch::new(&mut on, "Switch").show(ui);
+        Radio::new(&mut choice, 2, "Radio").show(ui);
+        Tabs::new(&mut choice, &[1, 2, 3], |n| n.to_string()).show(ui);
+        Menu::new("Menu").show(ui, |ui| MenuItem::new("Item").show(ui));
         Slider::new(&mut n, 0..=10).show(ui);
         Progress::new(0.5).show(ui);
     });
@@ -209,6 +212,7 @@ fn wrong_numbers_do_not_stop_the_program_or_change_values() {
         Slider::new(&mut same, 1.0..=1.0).width(-5.0).show(ui);
         Slider::new(&mut same, f64::NEG_INFINITY..=f64::NAN).show(ui);
         Progress::new(f32::NAN).show(ui);
+        Tabs::new(&mut far, &[], |_| String::new()).show(ui);
         Dropdown::new(&mut far, &[], |_| "a long name ".repeat(50)).width(10.0).show(ui);
     });
     assert!(nan.is_nan());
@@ -239,6 +243,13 @@ fn text_is_readable_in_every_theme() {
             }
             check(format!("{name} text on background"), p.text, p.bg);
             check(format!("{name} muted on background"), p.muted, p.bg);
+            for (what, color, wash) in
+                [("item", p.text, p.accent.gamma_multiply(0.22)), ("danger item", p.error, p.error.gamma_multiply(0.12))]
+            {
+                check(format!("{name} {what} in a list"), color, p.raised);
+                check(format!("{name} {what} in a list, under the pointer"), color, p.raised.blend(wash));
+            }
+            check(format!("{name} shortcut in a list"), p.muted, p.raised);
             check(format!("{name} hint in a field"), p.muted, card.blend(p.text.gamma_multiply(0.07)));
             for kind in [ButtonKind::Primary, ButtonKind::Secondary, ButtonKind::Quiet, ButtonKind::Danger] {
                 for lit in [0.0, 1.0, 1.6] {
@@ -249,4 +260,118 @@ fn text_is_readable_in_every_theme() {
         }
     }
     assert!(bad.is_empty(), "below 4.5:\n{}", bad.join("\n"));
+}
+
+#[test]
+fn radio_and_tabs_choose_once_and_report_only_a_change() {
+    let ctx = with(Theme::new(Style::PLAIN, Palette::MONO_DARK));
+    let (mut n, mut page) = (1, 1);
+    let mut run = |events| {
+        let mut out = (Rect::NOTHING, Rect::NOTHING, 0);
+        frame(&ctx, events, |ui| {
+            Radio::new(&mut n, 1, "one").show(ui);
+            let radio = Radio::new(&mut n, 2, "two").show(ui);
+            let tabs = Tabs::new(&mut page, &[1, 2], |_| "wide enough".into()).show(ui);
+            out = (radio.rect, tabs.rect, u32::from(radio.changed()) + u32::from(tabs.changed()));
+        });
+        out
+    };
+    let (radio, tabs, _) = run(vec![]);
+    let second_tab = tabs.left_center() + vec2(150.0, 0.0);
+    let mut changes = Vec::new();
+    for at in [radio.center(), radio.center(), second_tab, second_tab] {
+        run(button(at, true));
+        changes.push(run(button(at, false)).2);
+    }
+    assert_eq!(changes, [1, 0, 1, 0]);
+    assert_eq!((n, page), (2, 2));
+}
+
+#[test]
+fn tabs_take_another_line_when_there_is_no_room() {
+    let ctx = with(Theme::default());
+    frame(&ctx, vec![], |ui| {
+        let mut page = 0;
+        let mut height = |width: f32| {
+            ui.scope(|ui| {
+                ui.set_max_width(width);
+                let r = Tabs::new(&mut page, &[0, 1, 2, 3], |_| "A page".into()).show(ui);
+                assert!(r.rect.width() <= width);
+                r.rect.height()
+            })
+            .inner
+        };
+        assert!(height(200.0) > 1.5 * height(500.0));
+    });
+}
+
+#[test]
+fn a_menu_has_the_theme_of_its_section_and_closes_when_an_item_is_chosen() {
+    let ctx = with(Theme::new(Style::PLAIN, Palette::MONO_DARK));
+    let mut chosen = 0;
+    let mut run = |events| {
+        let (mut item, mut start) = (None, Pos2::ZERO);
+        frame(&ctx, events, |ui| {
+            theme_scope(
+                ui,
+                |t| t.style(Style::TECHNICAL),
+                |ui| {
+                    start = ui.cursor().min;
+                    item = Menu::new("File").show(ui, |ui| {
+                        assert_eq!(theme(ui).style, Style::TECHNICAL);
+                        let short = MenuItem::new("Open").show(ui);
+                        let long = MenuItem::new("A much longer name than the menu is wide").shortcut("Ctrl+Shift+O").show(ui);
+                        chosen += u32::from(short.clicked());
+                        (short.rect, long.rect)
+                    });
+                },
+            )
+        });
+        (item, start + vec2(20.0, 10.0))
+    };
+    let (closed, at) = run(vec![]);
+    assert!(closed.is_none());
+    run(button(at, true));
+    run(button(at, false));
+    run(vec![]);
+    let (short, long) = run(vec![]).0.expect("open");
+    assert!(long.width() > 200.0);
+    assert_eq!(short.width(), long.width(), "every item is as wide as the widest");
+    run(button(short.center(), true));
+    run(button(short.center(), false));
+    assert!(run(vec![]).0.is_none(), "closed");
+    assert_eq!(chosen, 1);
+}
+
+#[test]
+fn a_tooltip_has_the_theme_of_its_component_also_when_that_is_off() {
+    for enabled in [true, false] {
+        let ctx = with(Theme::new(Style::PLAIN, Palette::MONO_DARK));
+        let mut cut = Vec::new();
+        for i in 0..6 {
+            let events = if i == 1 { vec![Event::PointerMoved(pos2(20.0, 15.0))] } else { vec![] };
+            let input = RawInput { time: Some(f64::from(i)), events, ..Default::default() };
+            let mut out = ctx.run_ui(input, |ui| {
+                ui.add_enabled(enabled, Button::new("A wide button").style(Style::TECHNICAL).tooltip("Why"));
+            });
+            out.textures_delta.clear();
+            cut.push(cuts(&out.shapes));
+        }
+        assert_eq!((cut[0], cut[5]), (1, 2), "enabled: {enabled}, {cut:?}");
+    }
+}
+
+#[test]
+fn tabs_and_menus_leave_room_beside_them_in_every_style() {
+    for style in Style::ALL {
+        let ctx = with(Theme::new(style, Palette::MONO_DARK));
+        frame(&ctx, vec![], |ui| {
+            ui.set_max_width(400.0);
+            let row = ui.horizontal(|ui| {
+                Tabs::new(&mut 0, &[0, 1], |_| "A page".into()).show(ui);
+                Menu::new("More").show(ui, |_| ());
+            });
+            assert!(row.response.rect.width() < 400.0);
+        });
+    }
 }

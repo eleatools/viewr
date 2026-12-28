@@ -1,10 +1,8 @@
 //! A choice from a list that opens.
 
-use crate::theme::{Overrides, Theme, carry};
-use egui::{
-    Align2, Frame, Popup, Pos2, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui, UiKind, UiStackInfo, WidgetInfo,
-    containers::menu::MenuConfig, pos2, text::LayoutJob, text::TextWrapping, vec2,
-};
+use super::popup::{Opens, list};
+use crate::theme::{Overrides, Theme};
+use egui::{Align2, Popup, Pos2, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, text::LayoutJob, text::TextWrapping, vec2};
 
 /// A field that opens a list to choose from.
 ///
@@ -22,9 +20,6 @@ pub struct Dropdown<'a, T> {
 }
 
 component!(['a, T: PartialEq + Clone] Dropdown<'a, T>);
-
-/// The tallest a list gets before it scrolls.
-const LIST_HEIGHT: f32 = 320.0;
 
 /// Text on one line, shortened to fit.
 fn line(ui: &Ui, t: &Theme, text: String, left: Pos2, width: f32) {
@@ -49,7 +44,7 @@ impl<'a, T: PartialEq + Clone> Dropdown<'a, T> {
     /// Draws the field, and its list while open. The response is `changed` when another option was chosen.
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { value, options, name, width, over } = self;
-        over.enter(ui, |ui, t| {
+        over.show(ui, |ui, t| {
             let (height, pad) = (t.control_height(), t.style.padding.x);
             let width = width.unwrap_or_else(|| ui.available_width()).max(height + 2.0 * pad);
             let (rect, mut r) = ui.allocate_exact_size(vec2(width, height), Sense::click());
@@ -59,32 +54,13 @@ impl<'a, T: PartialEq + Clone> Dropdown<'a, T> {
             ui.painter().add(t.field(rect, (open || r.hovered()).then_some(t.palette.accent)));
             line(ui, t, shown, rect.left_center() + vec2(pad, 0.0), width - 2.0 * pad - 14.0);
             let c = pos2(rect.right() - pad - 2.0, rect.center().y);
-            let arrow = vec![c + vec2(-4.0, -2.0), c + vec2(0.0, 2.0), c + vec2(4.0, -2.0)];
-            ui.painter().add(Shape::line(arrow, Stroke::new(1.5, t.palette.muted)));
+            ui.painter().add(super::arrow_down(c, t.palette.muted));
             if r.has_focus() {
                 t.focus_ring(ui.painter(), rect);
             }
 
-            // The list opens outside the section, so the theme is handed to it.
-            let info = UiStackInfo::new(UiKind::Menu).with_tag_value(MenuConfig::MENU_CONFIG_TAG, MenuConfig::new());
-            let style = t.clone();
-            let popup = Popup::menu(&r)
-                .gap(4.0)
-                .width(width)
-                .info(carry(info, t))
-                .style(move |s: &mut egui::Style| style.apply(s))
-                .frame(Frame::NONE);
-            let picked = popup.show(|ui| {
-                let slot = ui.painter().add(Shape::Noop);
-                let list = Frame::NONE.inner_margin(6).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    ui.set_width(width - 12.0);
-                    ScrollArea::vertical().max_height(LIST_HEIGHT).show(ui, |ui| rows(ui, t, value, options, &name)).inner
-                });
-                ui.painter().set(slot, t.card(list.response.rect, true));
-                list.inner
-            });
-            if let Some(option) = picked.and_then(|p| p.inner)
+            let picked = list(t, &r, Opens::Under, width, |ui| rows(ui, t, value, options, &name));
+            if let Some(option) = picked.flatten()
                 && option != value
             {
                 *value = option.clone();

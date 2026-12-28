@@ -3,13 +3,18 @@
 //!     cargo run --example gallery
 
 use eframe::egui::{self, Color32, Ui};
-use viewr::{Button, Card, Checkbox, Dropdown, Field, Fonts, Palette, Progress, Slider, Style, Switch, TextInput, Theme, install, theme};
+use viewr::{
+    Button, Card, Checkbox, Dropdown, Field, Fonts, Menu, MenuItem, Palette, Progress, Radio, Slider, Style, Switch, Tabs, TextInput,
+    Theme, install, theme,
+};
 
 /// What a form edits. The form names no theme, so the same code is drawn in each.
 #[derive(Clone)]
 struct Form {
     name: String,
+    page: &'static str,
     every: &'static str,
+    copies: u8,
     summary: bool,
     active: bool,
     amount: f32,
@@ -17,10 +22,24 @@ struct Form {
 
 impl Form {
     fn show(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            Tabs::new(&mut self.page, &["General", "Sharing"], |s| s.to_string()).show(ui);
+            Menu::new("More").show(ui, |ui| {
+                MenuItem::new("Rename…").shortcut("F2").show(ui);
+                MenuItem::new("Duplicate").shortcut("Ctrl+D").show(ui);
+                ui.separator();
+                MenuItem::new("Delete").danger().show(ui);
+            });
+        });
         TextInput::new(&mut self.name).hint("Project name").show(ui);
         Dropdown::new(&mut self.every, &["Every day", "Every week", "Never"], |s| s.to_string()).show(ui);
         Checkbox::new(&mut self.summary, "Send a summary").show(ui);
         Switch::new(&mut self.active, "Active").show(ui);
+        ui.horizontal(|ui| {
+            for n in 1..=3 {
+                Radio::new(&mut self.copies, n, n.to_string()).tooltip("How many copies to keep").show(ui);
+            }
+        });
         Slider::new(&mut self.amount, 0.0..=1.0).show(ui);
         Progress::new(self.amount).show(ui);
         ui.horizontal(|ui| {
@@ -30,7 +49,7 @@ impl Form {
         });
         ui.horizontal(|ui| {
             Button::new("Delete").danger().show(ui);
-            ui.add_enabled(false, Button::new("Disabled"));
+            ui.add_enabled(false, Button::new("Disabled").tooltip("Save the project first"));
         });
     }
 }
@@ -51,7 +70,7 @@ impl Gallery {
             s.ornaments = false;
             s.gap = 6.0;
         });
-        let form = Form { name: String::new(), every: "Every day", summary: true, active: true, amount: 0.6 };
+        let form = Form { name: String::new(), page: "General", copies: 1, every: "Every day", summary: true, active: true, amount: 0.6 };
         Self {
             theme: Theme::default(),
             styles: Style::ALL.into_iter().chain([terminal]).collect(),
@@ -118,7 +137,7 @@ impl eframe::App for Gallery {
 }
 
 fn main() -> eframe::Result {
-    let viewport = egui::ViewportBuilder::default().with_inner_size([1180.0, 940.0]);
+    let viewport = egui::ViewportBuilder::default().with_inner_size([1180.0, 1080.0]);
     let options = eframe::NativeOptions { viewport, ..Default::default() };
     eframe::run_native(
         "viewr gallery",

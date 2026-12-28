@@ -24,6 +24,13 @@ macro_rules! component {
     };
     ([$($generics:tt)*] $name:ident $(<$($args:tt),*>)?) => {
         component!(container [$($generics)*] $name $(<$($args),*>)?);
+        impl<$($generics)*> $name $(<$($args),*>)? {
+            /// Explains this one while the pointer rests on it, also when it is switched off.
+            pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+                self.over.tooltip = Some(text.into());
+                self
+            }
+        }
         impl<$($generics)*> egui::Widget for $name $(<$($args),*>)? {
             fn ui(self, ui: &mut egui::Ui) -> egui::Response {
                 self.show(ui)
@@ -35,18 +42,47 @@ macro_rules! component {
 mod button;
 mod card;
 mod dropdown;
+mod menu;
+mod popup;
 mod progress;
 mod slider;
+mod tabs;
 mod text_input;
 mod toggle;
 
 pub use button::{Button, ButtonKind};
 pub use card::Card;
 pub use dropdown::Dropdown;
+pub use menu::{Menu, MenuItem};
+pub use popup::tooltip;
 pub use progress::Progress;
 pub use slider::Slider;
+pub use tabs::Tabs;
 pub use text_input::TextInput;
-pub use toggle::{Checkbox, Switch};
+pub use toggle::{Checkbox, Radio, Switch};
 
 #[cfg(test)]
 pub(crate) use button::colors as button_colors;
+
+use crate::theme::{Overrides, Theme};
+use egui::{Color32, Pos2, Response, Shape, Stroke, Ui, vec2};
+use std::sync::Arc;
+
+impl Overrides {
+    /// Draws a component with its theme and its tooltip.
+    fn show(mut self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> Response) -> Response {
+        let tooltip = self.tooltip.take();
+        self.enter(ui, |ui, t| {
+            let r = draw(ui, t);
+            if let Some(text) = tooltip {
+                popup::show_tooltip(t, &r, &text);
+            }
+            r
+        })
+    }
+}
+
+/// The mark of something that opens a list.
+fn arrow_down(c: Pos2, color: Color32) -> Shape {
+    Shape::line(vec![c + vec2(-4.0, -2.0), c + vec2(0.0, 2.0), c + vec2(4.0, -2.0)], Stroke::new(1.5, color))
+}

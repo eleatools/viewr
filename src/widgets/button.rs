@@ -83,7 +83,7 @@ impl Button {
     /// Draws the button.
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { label, kind, over } = self;
-        over.enter(ui, |ui, t| {
+        over.show(ui, |ui, t| {
             let text = ui.painter().layout_no_wrap(t.caption(&label), t.caption_font(), Color32::PLACEHOLDER);
             let size = vec2(text.size().x + 2.0 * t.style.padding.x, t.control_height());
             let (rect, r) = ui.allocate_exact_size(size, Sense::click());

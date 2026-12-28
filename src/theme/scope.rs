@@ -81,18 +81,19 @@ pub(crate) fn carry(info: UiStackInfo, theme: &Arc<Theme>) -> UiStackInfo {
     info.with_tag_value(TAG, theme.clone())
 }
 
-/// What one component changes about the theme around it.
+/// What one component changes about the theme around it, and its tooltip, which is drawn in that theme.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Overrides {
     pub style: Option<Style>,
     pub palette: Option<Palette>,
     pub accent: Option<Color32>,
+    pub tooltip: Option<String>,
 }
 
 impl Overrides {
     /// Draws a component with its theme. Only one that differs from what surrounds it gets a section of its own.
     pub fn enter<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
-        let Self { style, palette, accent } = self;
+        let Self { style, palette, accent, .. } = self;
         if style.is_none() && palette.is_none() && accent.is_none() {
             let t = theme(ui);
             return draw(ui, &t);

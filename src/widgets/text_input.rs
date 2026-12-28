@@ -51,7 +51,7 @@ impl<'a> TextInput<'a> {
     /// Draws the field. The response is `changed` when the text was edited.
     pub fn show(self, ui: &mut Ui) -> Response {
         let Self { value, hint, error, password, width, over } = self;
-        over.enter(ui, |ui, t| {
+        over.show(ui, |ui, t| {
             // The body is drawn behind the text once its size and whether it has the keyboard are known.
             let slot = ui.painter().add(Shape::Noop);
             let line = ui.fonts_mut(|f| f.row_height(&t.text_font()));
