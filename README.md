@@ -39,7 +39,7 @@ A theme is a style, a palette, a density, fonts and sizes. Every style works wit
 
 - **Styles:** Soft, Plain, Technical, Outline and Raised, or your own made from one of them.
 - **Palettes:** Mono, Teal, Field and Brick, each dark and light, or your own from three colours.
-- **Fonts:** IBM Plex, Inter with JetBrains Mono, egui's, or your own.
+- **Fonts:** IBM Plex, Atkinson Hyperlegible for readers with low vision, egui's, or any font file with `Fonts::load`.
 - **Sizes:** how wide a dialog or a sidebar is, how high a list gets, and so on, each with a default you can change.
 
 A theme applies to the app, to a section, or to one component, and the nearest one wins:
@@ -69,7 +69,7 @@ egui's own widgets take the theme's colours, corners, spacing and fonts.
 | [`themes`](examples/themes.rs) | a palette, a style and sizes of your own, for the app, a section or one component |
 | [`gallery`](examples/gallery.rs) | every component in every style |
 
-viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (1.7 MB).
+viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (0.8 MB).
 
 ## Licences
 

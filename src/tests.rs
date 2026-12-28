@@ -160,7 +160,7 @@ fn every_component_draws_in_every_theme_and_with_every_bundled_font() {
         }
     }
     #[cfg(feature = "fonts")]
-    frame(&with(Theme::default().fonts(Fonts::inter())), vec![], everything);
+    frame(&with(Theme::default().fonts(Fonts::atkinson())), vec![], everything);
 }
 
 #[test]
@@ -1694,5 +1694,63 @@ fn a_grid_with_few_cells_leaves_no_empty_columns() {
         });
         let right = 500.0 + 4.0 * Theme::default().gap() + cells[0].left();
         assert!((right - cells[columns - 1].right()).abs() < columns as f32, "{count}: {cells:?}");
+    }
+}
+
+/// The width of a word in these fonts, once drawn with egui's symbols beside it.
+fn word(ctx: &Context, fonts: Fonts) -> f32 {
+    install(ctx, Theme::default().fonts(fonts));
+    let shown = window(ctx, |ui| {
+        ui.label("Il1 minimum");
+        ui.monospace("mono ⏵");
+        ui.label("☺ ⏵");
+    });
+    find(&shown, "Il1 minimum").unwrap().width()
+}
+
+const FONT: &[u8] = include_bytes!("../assets/fonts/PlexMono.ttf");
+
+#[test]
+fn a_font_of_your_own_is_used_also_when_the_app_already_runs() {
+    let ctx = with(Theme::default());
+    let before = word(&ctx, Fonts::default());
+    let fonts = Fonts::load(&ctx, "Own", FONT).unwrap();
+    assert_eq!((&*fonts.name, &fonts.mono), ("Own", &Fonts::default().mono));
+    let own = word(&ctx, fonts.clone());
+    assert!((own - before).abs() > 5.0, "{own} {before}");
+    let both = fonts.load_mono(&ctx, FONT.to_vec()).unwrap();
+    assert_ne!(both.mono, Fonts::default().mono);
+    assert_eq!(word(&ctx, both), own);
+    // Before anything is drawn, and before the theme is set.
+    let ctx = Context::default();
+    let fonts = Fonts::load(&ctx, "Own", FONT.to_vec()).unwrap();
+    assert_eq!(word(&ctx, fonts), own);
+}
+
+#[test]
+fn what_is_not_a_font_is_refused_and_never_stops_the_program() {
+    let ctx = with(Theme::default());
+    let mut cut = 0;
+    for length in (0..400).chain((400..FONT.len()).step_by(997)) {
+        cut += usize::from(Fonts::load(&ctx, format!("cut {length}"), FONT[..length].to_vec()).is_none());
+    }
+    assert_eq!(cut, 400 + (400..FONT.len()).step_by(997).count(), "a file that is not whole");
+    for bad in [
+        &b"wOF2 and more than that"[..],
+        b"ttcf",
+        b"ttcf\0\x01\0\0\0\0\0\x01\xff\xff\xff\xff",
+        b"\0\x01\0\0\xff\xff\xff\xff\xff\xff\xff\xff",
+    ] {
+        assert!(Fonts::load(&ctx, "bad", bad).is_none());
+    }
+    // Whatever passes is drawn, also with its first tables damaged.
+    for at in (0..600).step_by(7) {
+        let mut damaged = FONT.to_vec();
+        damaged[at] ^= 0x55;
+        let ctx = with(Theme::default());
+        if let Some(fonts) = Fonts::load(&ctx, "damaged", damaged) {
+            install(&ctx, Theme::default().fonts(fonts));
+            (0..2).for_each(|_| _ = frame(&ctx, vec![], |ui| _ = ui.label("text")));
+        }
     }
 }

@@ -271,7 +271,7 @@ impl Gallery {
         ui.weak("Palette");
         Dropdown::new(&mut self.theme.palette, &Palette::ALL, |p| p.name.to_string()).width(width).show(ui);
         ui.weak("Fonts");
-        let fonts = [Fonts::plex(), Fonts::inter(), Fonts::EGUI];
+        let fonts = [Fonts::plex(), Fonts::atkinson(), Fonts::EGUI];
         Dropdown::new(&mut self.theme.fonts, &fonts, |f| f.name.to_string()).width(width).show(ui);
         ui.weak("Text size");
         Slider::new(&mut self.theme.text_size, 11.0..=18.0).step(0.5).show(ui);
