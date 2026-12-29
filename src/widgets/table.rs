@@ -2,7 +2,7 @@
 
 use super::{
     Menu,
-    list::{current, keep_arrows, walk},
+    list::{current, inside, keep_arrows, walk},
     marks::{ARROW_ROOM, arrow},
     one_line,
 };
@@ -249,6 +249,8 @@ impl<'a> Table<'a> {
                 focus = Some(keys);
             }
 
+            let mut within = focus.as_ref().map(|keys| inside(ui, keys.id, count));
+            let ui = within.as_mut().unwrap_or(ui);
             for i in at(seen.top())..=at(seen.bottom()).min(count - 1) {
                 let rect = Rect::from_min_size(pos2(ui.max_rect().left(), y(i)), vec2(width, step));
                 // It takes clicks but not the keyboard, or Tab would stop at every row.
@@ -276,7 +278,7 @@ impl<'a> Table<'a> {
                 let TableRow { name, response: r, .. } = cells;
                 r.widget_info(|| WidgetInfo::selected(Role::Row, ui.is_enabled(), chosen, name.as_deref().unwrap_or_default()));
                 if edge && let Some(keys) = &focus {
-                    current(ui, keys.id, r.id);
+                    current(ui, keys.id, r.id, i);
                 }
                 if let Some(keys) = &focus
                     && (r.clicked() || r.secondary_clicked())

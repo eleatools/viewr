@@ -2,7 +2,9 @@
 
 use super::{Badge, Icon, one_line};
 use crate::theme::{Overrides, Theme, usable};
-use egui::{Color32, EventFilter, Id, InputState, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
+use egui::{
+    Color32, EventFilter, Id, InputState, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
+};
 
 /// Space between two rows, beside the text of one and after its icon.
 const BETWEEN: f32 = 2.0;
@@ -75,7 +77,7 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
                 to = ui.input_mut(|i| walk(i, now, options.len(), page, true));
             }
             let mut picked = to;
-            rows(ui, t, rect, options.len(), to, |ui, i, row| {
+            rows(ui, t, (r.id, rect), options.len(), to, |ui, i, row| {
                 let option = &options[i];
                 let (label, chosen) = (name(option), option == value);
                 // It takes clicks but not the keyboard.
@@ -84,7 +86,7 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
                 let fill = back(ui, t, row, chosen, click.hovered(), chosen && r.has_focus());
                 let (mut left, mut right) = (row.left() + t.scaled(PAD), row.right() - t.scaled(PAD));
                 if chosen && r.has_focus() {
-                    current(ui, r.id, click.id);
+                    current(ui, r.id, click.id, i);
                 }
                 if let Some(icon) = &icon {
                     let (size, color) = (Icon::size(t), if chosen { t.palette.accent } else { t.palette.muted });
@@ -125,8 +127,15 @@ pub(super) fn height(t: &Theme, count: usize) -> f32 {
     (count as f32 * step(t) - t.scaled(BETWEEN)).max(0.0)
 }
 
-/// Draws the rows of a list in `rect` that can be seen, and scrolls to one of them.
-pub(super) fn rows(ui: &mut Ui, t: &Theme, rect: Rect, count: usize, to: Option<usize>, mut draw: impl FnMut(&mut Ui, usize, Rect)) {
+/// Draws the rows of a list, which has this id and place, that can be seen, and scrolls to one of them.
+pub(super) fn rows(
+    ui: &mut Ui,
+    t: &Theme,
+    (id, rect): (Id, Rect),
+    count: usize,
+    to: Option<usize>,
+    mut draw: impl FnMut(&mut Ui, usize, Rect),
+) {
     let (step, seen) = (step(t), ui.clip_rect());
     let place = |i: usize| Rect::from_min_size(pos2(rect.left(), rect.top() + i as f32 * step), vec2(rect.width(), t.control_height()));
     if let Some(to) = to {
@@ -135,6 +144,7 @@ pub(super) fn rows(ui: &mut Ui, t: &Theme, rect: Rect, count: usize, to: Option<
     if !ui.is_rect_visible(rect) {
         return;
     }
+    let ui = &mut inside(ui, id, count);
     let at = |y: f32| ((y - rect.top()) / step).max(0.0) as usize;
     for i in at(seen.top())..at(seen.bottom()).saturating_add(1).min(count) {
         draw(ui, i, place(i));
@@ -152,9 +162,17 @@ pub(super) fn back(ui: &Ui, t: &Theme, row: Rect, chosen: bool, here: bool, focu
     fill
 }
 
-/// Tells a screen reader that the keyboard, which `list` has, is on this row.
-pub(super) fn current(ui: &Ui, list: Id, row: Id) {
+/// Tells a screen reader that the keyboard, which `list` has, is on this row, and which one it is.
+pub(super) fn current(ui: &Ui, list: Id, row: Id, index: usize) {
     ui.ctx().accesskit_node_builder(list, |node| node.set_active_descendant(row.accesskit_id()));
+    ui.ctx().accesskit_node_builder(row, |node| node.set_position_in_set(index));
+}
+
+/// Where to draw the rows of a list, so that a screen reader finds them in it and knows how many there are.
+pub(super) fn inside(ui: &mut Ui, list: Id, count: usize) -> Ui {
+    ui.ctx().accesskit_node_builder(list, |node| node.set_size_of_set(count));
+    let whole = ui.max_rect();
+    ui.new_child(UiBuilder::new().scope_id(list.with("rows")).max_rect(whole).accessibility_parent(list))
 }
 
 /// Has the up and down keys go to what has the keyboard, rather than to the next component.

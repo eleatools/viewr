@@ -173,17 +173,18 @@ fn searched<'o, T: PartialEq>(
     // As high as all of them, or the field would move while the user types when the list is above.
     let room = height(t, options.len()).max(t.control_height()).min(seen);
     ScrollArea::vertical().id_salt("found").auto_shrink(false).max_height(room).show(ui, |ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
+        let (rect, all) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
+        all.widget_info(|| WidgetInfo::new(Role::ListBox));
         if found.is_empty() {
             ui.painter().text(rect.center(), Align2::CENTER_CENTER, "–", t.text_font(), t.palette.muted);
         }
-        visible(ui, t, rect, found.len(), to, |ui, i, row| {
+        visible(ui, t, (all.id, rect), found.len(), to, |ui, i, row| {
             // It takes clicks but not the keyboard, which stays in the field.
             let r = ui.interact(row, id.with(i), Sense::CLICK);
             let (label, chosen) = (name(found[i]), found[i] == value);
             r.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, ui.is_enabled(), chosen, &label));
             if search.at == Some(i) {
-                current(ui, field.id, r.id);
+                current(ui, field.id, r.id, i);
             }
             back(ui, t, row, chosen, r.hovered() || search.at == Some(i), false);
             let pad = t.scaled(OPTION_PAD);

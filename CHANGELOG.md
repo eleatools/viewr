@@ -12,7 +12,7 @@ Apps made for 0.1 need no changes.
 - **Choosing:** `List`, and `RangeSlider` with two handles. A `Dropdown` can be searched, and a `Table` can have several rows selected.
 - **Buttons:** an `Icon` beside the text or in place of it, and buttons that stay pressed.
 - **Structure:** `Collapsible`, `Split` with an edge that can be dragged, `popover`, and a pattern of lines or dots behind a `Page`.
-- **Screen readers:** they are told which row of a `List` or `Table` the keyboard is on and what is wrong in a field, numbers are said without needless digits, and a `Slider` can have a `name`.
+- **Screen readers:** they are told which row of a `List` or `Table` the keyboard is on, of how many, and what is wrong in a field, numbers are said without needless digits, and a `Slider` can have a `name`.
 - **Themes:** the sizes `ring`, `popover_width` and `pattern`, and `pattern_strength` in a style.
 
 ## 0.1.0 (2026-12-29)

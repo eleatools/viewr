@@ -365,6 +365,37 @@ fn a_screen_reader_is_told_the_row_the_keyboard_is_on() {
 }
 
 #[test]
+fn a_screen_reader_is_told_which_row_it_is_of_how_many() {
+    let events = || vec![key(Key::Tab), vec![], key(Key::ArrowDown)];
+    let place = |update: egui::accesskit::TreeUpdate| {
+        let find = |id| update.nodes.iter().find(|(other, _)| *other == id).map(|(_, node)| node).unwrap();
+        let row = find(update.focus).active_descendant().unwrap();
+        // The number of rows is that of the nearest around the row that has one.
+        let mut around = row;
+        let count = loop {
+            around = update.nodes.iter().find(|(_, node)| node.children().contains(&around)).expect("it is in something").0;
+            if let Some(count) = find(around).size_of_set() {
+                break count;
+            }
+        };
+        (find(row).position_in_set(), count)
+    };
+    let (mut value, mut one) = (1, Some(1));
+    let options: Vec<usize> = (0..20).collect();
+    let update = told(&with(Theme::default()), events(), |ui| _ = List::new(&mut value, &options, |n| n.to_string()).show(ui));
+    assert_eq!(place(update), (Some(2), 20));
+    let update = told(&with(Theme::default()), events(), |ui| {
+        Table::new(&[Column::new("Row")]).select(&mut one).show(ui, 1_000_000, |row| row.text("Text"));
+    });
+    assert_eq!(place(update), (Some(2), 1_000_000));
+    let open = vec![key(Key::Tab), vec![], key(Key::Enter), vec![], vec![], key(Key::ArrowDown)];
+    let update = told(&with(Theme::default()), open, |ui| {
+        Dropdown::new(&mut value, &options, |n| n.to_string()).search("Search").show(ui);
+    });
+    assert_eq!(place(update), (Some(3), 20));
+}
+
+#[test]
 fn sliders_and_small_buttons_have_names() {
     let (mut low, mut high, mut open, mut city) = (1, 5, true, 1);
     let (names, _) = read_aloud(&with(Theme::default()), vec![], |ui| {
