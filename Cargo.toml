@@ -10,7 +10,6 @@ readme = "README.md"
 keywords = ["egui", "gui", "theme", "widgets", "components"]
 categories = ["gui"]
 exclude = [".github", "assets/screenshots"]
-publish = false
 
 [features]
 default = ["fonts"]

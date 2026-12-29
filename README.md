@@ -1,5 +1,7 @@
 # viewr
 
+[![Version on crates.io](https://img.shields.io/crates/v/viewr)](https://crates.io/crates/viewr) [![Documentation](https://img.shields.io/docsrs/viewr)](https://docs.rs/viewr)
+
 viewr (pronounced "viewer") is a set of ready-made components for [egui](https://github.com/emilk/egui), the Rust GUI library: forms, tables, menus, dialogs and window parts, in five styles you can mix in one app.
 
 | | |
