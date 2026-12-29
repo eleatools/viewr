@@ -2,12 +2,13 @@
 
 use super::{
     marks::{cross, symbol},
+    one_line,
     status::Status,
     window::free,
 };
-use crate::theme::{Overrides, Theme, theme};
+use crate::theme::{HAIRLINE, Overrides, Theme, theme};
 use egui::{
-    Align, Align2, Area, Context, CursorIcon, Id, LayerId, Order, Rect, Sense, Ui, Vec2, ViewportId, WidgetInfo, accesskit, pos2,
+    Align, Align2, Area, Context, CursorIcon, Id, LayerId, Order, Rect, Sense, Stroke, Ui, Vec2, ViewportId, WidgetInfo, accesskit, pos2,
     text::LayoutJob, vec2,
 };
 use std::time::Duration;
@@ -33,15 +34,19 @@ const BEFORE_CROSS: f32 = 6.0;
 /// The size of the symbol, as a part of ordinary text, and the space for the cross.
 const SYMBOL: f32 = 1.2;
 const CROSS: f32 = 12.0;
+/// The widest an action gets, as a part of the notice, and the space around it.
+const ACTION: f32 = 0.4;
+const AROUND_ACTION: f32 = 6.0;
 /// The least width, in a window with no room for more, and the most lines of text.
 const NARROWEST: f32 = 120.0;
 const LINES: usize = 8;
 
 #[derive(Clone)]
-struct Notice {
+struct Sent {
     id: u64,
     status: Status,
     text: String,
+    action: Option<(Id, String)>,
     window: ViewportId,
     /// Set when it is first drawn: a program that sleeps between frames does not know the time when it is given.
     ends: Option<f64>,
@@ -50,7 +55,9 @@ struct Notice {
 /// The notices of every window.
 #[derive(Clone, Default)]
 struct Queue {
-    list: Vec<Notice>,
+    list: Vec<Sent>,
+    /// The actions that were chosen and not yet asked for.
+    chosen: Vec<Id>,
     next: u64,
     /// The window in which the pointer is on them, where they wait.
     held: Option<ViewportId>,
@@ -71,6 +78,72 @@ impl Queue {
     }
 }
 
+/// A message for the corner of the window with something to do about it, such as to undo what was done. Without that,
+/// [`notify`] does the same in one line.
+///
+/// ```
+/// # struct App { files: Vec<String>, bin: Option<String> }
+/// # impl App { fn draw(&mut self, ui: &mut egui::Ui) {
+/// use viewr::{Button, Notice, Status};
+///
+/// if Button::new("Delete").show(ui).clicked() {
+///     self.bin = self.files.pop();
+///     Notice::new(Status::Ok, "Deleted").action("undelete", "Undo").send(ui.ctx());
+/// }
+/// // In every frame, by the name given above:
+/// if Notice::chosen(ui.ctx(), "undelete") {
+///     self.files.extend(self.bin.take());
+/// }
+/// viewr::show_notices(ui);
+/// # } }
+/// ```
+#[derive(Debug, Clone)]
+#[must_use = "nothing is shown without `send`"]
+pub struct Notice {
+    status: Status,
+    text: String,
+    action: Option<(Id, String)>,
+}
+
+impl Notice {
+    /// A message with the symbol of this status.
+    pub fn new(status: Status, text: impl Into<String>) -> Self {
+        Self { status, text: text.into(), action: None }
+    }
+    /// Adds an action. `label` is what the user sees, and `name` what your program asks for with [`chosen`](Self::chosen).
+    pub fn action(mut self, name: impl std::hash::Hash + std::fmt::Debug, label: impl Into<String>) -> Self {
+        self.action = Some((action_id(name), label.into()));
+        self
+    }
+    /// Shows it, as [`notify`] does.
+    pub fn send(self, ctx: &Context) {
+        let (Self { status, text, action }, window) = (self, ctx.viewport_id());
+        Queue::change(ctx, |n| {
+            // The same message again takes the place of the first.
+            n.list.retain(|o| o.window != window || o.status != status || o.text != text);
+            // What was chosen before was about something else.
+            n.chosen.retain(|id| action.as_ref().is_none_or(|(new, _)| new != id));
+            n.next += 1;
+            n.list.push(Sent { id: n.next, status, text, action, window, ends: None });
+            n.trim(window, KEPT);
+        });
+        ctx.request_repaint();
+    }
+    /// Whether the action with this name was chosen. It is true once for each time it was, so ask in every frame.
+    pub fn chosen(ctx: &Context, name: impl std::hash::Hash + std::fmt::Debug) -> bool {
+        let id = action_id(name);
+        Queue::change(ctx, |n| {
+            let before = n.chosen.len();
+            n.chosen.retain(|chosen| *chosen != id);
+            n.chosen.len() < before
+        })
+    }
+}
+
+fn action_id(name: impl std::hash::Hash + std::fmt::Debug) -> Id {
+    Id::unique(("viewr.notice.action", name))
+}
+
 /// Shows a message in the corner of the window for a few seconds: longer for a warning, an error or a long text, and for as
 /// long as the pointer is on it. A click sends it away.
 ///
@@ -86,18 +159,10 @@ impl Queue {
 /// ```
 ///
 /// It can be called from anywhere, also from another thread with a clone of the context.
-/// At most four are shown, and the oldest makes room; [`Notices`] can change this, how long they stay and where they are. Use a
+/// A [`Notice`] can also have an action. At most four are shown, and the oldest makes room; [`Notices`] can change this, how long they stay and where they are. Use a
 /// [`Dialog`](crate::Dialog) for what must not be missed.
 pub fn notify(ctx: &Context, status: Status, text: impl Into<String>) {
-    let (text, window) = (text.into(), ctx.viewport_id());
-    Queue::change(ctx, |n| {
-        // The same message again takes the place of the first.
-        n.list.retain(|o| o.window != window || o.status != status || o.text != text);
-        n.next += 1;
-        n.list.push(Notice { id: n.next, status, text, window, ends: None });
-        n.trim(window, KEPT);
-    });
-    ctx.request_repaint();
+    Notice::new(status, text).send(ctx);
 }
 
 fn seconds(status: Status, text: &str) -> f64 {
@@ -203,17 +268,21 @@ impl Notices {
         let mut y = if down { room.top().ceil() } else { room.bottom().floor() };
         let mut placed = Vec::new();
         for notice in list.iter().rev() {
+            let around = t.scaled(AROUND_ACTION);
+            let action =
+                notice.action.as_ref().map(|(_, label)| one_line(ui, label.clone(), t.text_font(), t.palette.accent, width * ACTION));
+            let taken = action.as_ref().map_or(0.0, |a| a.size().x + 2.0 * around);
             let mut job = LayoutJob::simple(
                 notice.text.clone(),
                 t.text_font(),
                 t.palette.text,
-                width - left - pad.x - close - t.scaled(BEFORE_CROSS),
+                (width - left - pad.x - close - t.scaled(BEFORE_CROSS) - taken).max(1.0),
             );
             job.wrap.max_rows = LINES;
             let text = ui.painter().layout_job(job);
             let height = (text.size().y.max(sign) + 2.0 * pad.y).ceil();
             let top = if down { y } else { y - height };
-            placed.push((notice, text, Rect::from_min_size(pos2(x, top), vec2(width, height))));
+            placed.push((notice, text, action, Rect::from_min_size(pos2(x, top), vec2(width, height))));
             y = if down { top + height + GAP } else { top - GAP };
         }
 
@@ -221,11 +290,12 @@ impl Notices {
         let id = Id::unique("viewr.notices");
         let area = Area::new(id)
             .order(Order::Middle)
-            .fixed_pos(placed.iter().fold(pos2(x, f32::INFINITY), |at, (_, _, rect)| at.min(rect.min)))
+            .fixed_pos(placed.iter().fold(pos2(x, f32::INFINITY), |at, (.., rect)| at.min(rect.min)))
             .constrain(false);
-        let (mut sent, mut held) = (None, false);
+        let (mut sent, mut chosen, mut held) = (None, None, false);
+        let around = t.scaled(AROUND_ACTION);
         area.show(ctx, |ui| {
-            for (notice, text, rect) in placed.into_iter().rev() {
+            for (notice, text, action, rect) in placed.into_iter().rev() {
                 let r = ui.interact(rect, id.with(notice.id), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
                 ui.expand_to_include_rect(rect);
                 let urgent = matches!(notice.status, Status::Warn | Status::Error);
@@ -238,9 +308,27 @@ impl Notices {
                 painter.add(t.floating(rect));
                 painter.add(symbol(notice.status, pos2(rect.left() + pad.x + sign / 2.0, first), sign, color));
                 painter.galley(rect.min + vec2(left, pad.y), text, t.palette.text);
+                let mut over = r.hovered();
+                if let (Some(action), Some((name, label))) = (action, &notice.action) {
+                    // Over the notice, so that it gets the click.
+                    let size = vec2(action.size().x + 2.0 * around, rect.height());
+                    let place = Rect::from_min_size(pos2(rect.right() - pad.x - close - size.x, rect.top()), size);
+                    let button = ui.interact(place, r.id.with("action"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+                    button.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, label));
+                    let at = pos2(place.left() + around, rect.top() + pad.y);
+                    if button.hovered() || button.has_focus() {
+                        let y = at.y + action.size().y;
+                        ui.painter().hline(at.x..=at.x + action.size().x, y, Stroke::new(HAIRLINE, t.palette.accent));
+                    }
+                    ui.painter().galley(at, action, t.palette.accent);
+                    over |= button.hovered();
+                    if button.clicked() {
+                        (sent, chosen) = (Some(notice.id), Some(*name));
+                    }
+                }
                 let mark = if r.hovered() { t.palette.text } else { t.palette.muted };
                 painter.add(cross(t, pos2(rect.right() - pad.x - close / 2.0, first), mark));
-                held |= r.hovered();
+                held |= over;
                 if r.clicked() {
                     sent = Some(notice.id);
                 }
@@ -253,6 +341,7 @@ impl Notices {
 
         let next = Queue::change(ctx, |n| {
             n.list.retain(|o| Some(o.id) != sent);
+            n.chosen.extend(chosen);
             if held {
                 n.held = Some(window);
             } else if n.held == Some(window) {

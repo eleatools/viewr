@@ -2,8 +2,8 @@
 
 use crate::theme::{Body, Theme, carry, margin, theme};
 use egui::{
-    Frame, Popup, PopupAnchor, Response, RichText, ScrollArea, SetOpenCommand, Shape, Tooltip, Ui, UiKind, UiStackInfo, Vec2,
-    containers::menu::MenuConfig, vec2,
+    Frame, Key, Popup, PopupAnchor, PopupCloseBehavior, Response, RichText, ScrollArea, SetOpenCommand, Shape, Tooltip, Ui, UiKind,
+    UiStackInfo, Vec2, containers::menu::MenuConfig, vec2,
 };
 use std::sync::Arc;
 
@@ -26,6 +26,16 @@ pub(super) enum Opens {
 
 /// A list of rows that belongs to `r`, at least `width` wide. Returns what `rows` returns while the list is open.
 pub(super) fn list<R>(t: &Arc<Theme>, r: &Response, opens: Opens, width: f32, rows: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    opened(t, r, opens, width).show(|ui| list_body(ui, t, width, rows)).map(|s| s.inner)
+}
+
+/// The same for contents that scroll by themselves, and that stay until something is chosen or a click outside.
+pub(super) fn staying<R>(t: &Arc<Theme>, r: &Response, width: f32, contents: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let popup = opened(t, r, Opens::Under, width).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+    popup.show(|ui| body(ui, t, width, contents)).map(|s| s.inner)
+}
+
+fn opened<'a>(t: &Arc<Theme>, r: &Response, opens: Opens, width: f32) -> Popup<'a> {
     let info = UiStackInfo::new(UiKind::Menu).with_tag_value(MenuConfig::MENU_CONFIG_TAG, MenuConfig::new());
     let popup = match opens {
         Opens::Under => Popup::menu(r).gap(t.scaled(GAP)),
@@ -33,8 +43,7 @@ pub(super) fn list<R>(t: &Arc<Theme>, r: &Response, opens: Opens, width: f32, ro
         Opens::AtPointer => Popup::context_menu(r),
     };
     let style = t.clone();
-    let popup = popup.width(width).info(carry(info, t)).style(move |s: &mut egui::Style| style.apply(s)).frame(Frame::NONE);
-    popup.show(|ui| list_body(ui, t, width, rows)).map(|s| s.inner)
+    popup.width(width).info(carry(info, t)).style(move |s: &mut egui::Style| style.apply(s)).frame(Frame::NONE)
 }
 
 /// Leaves nothing to see of the frame egui draws around a list.
@@ -47,6 +56,10 @@ pub(super) fn bare(s: &mut egui::Style) {
 
 /// The inside of a list that has opened, with its body.
 pub(super) fn list_body<R>(ui: &mut Ui, t: &Theme, width: f32, rows: impl FnOnce(&mut Ui) -> R) -> R {
+    body(ui, t, width, |ui| ScrollArea::vertical().max_height(t.size(|s| s.list_height)).show(ui, rows).inner)
+}
+
+fn body<R>(ui: &mut Ui, t: &Theme, width: f32, contents: impl FnOnce(&mut Ui) -> R) -> R {
     // Rows share the width of the widest, which is known from the frame before.
     let (id, around) = (ui.scope_id().with("widest"), t.scaled(LIST_MARGIN));
     let inner = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0).max(width - 2.0 * around);
@@ -54,7 +67,7 @@ pub(super) fn list_body<R>(ui: &mut Ui, t: &Theme, width: f32, rows: impl FnOnce
     let list = Frame::NONE.inner_margin(margin(around, around)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = t.scaled(BETWEEN);
         ui.set_width(inner);
-        let out = ScrollArea::vertical().max_height(t.size(|s| s.list_height)).show(ui, rows).inner;
+        let out = contents(ui);
         let widest = ui.min_rect().width().ceil();
         if widest > inner {
             ui.data_mut(|d| d.insert_temp(id, widest));
@@ -64,6 +77,60 @@ pub(super) fn list_body<R>(ui: &mut Ui, t: &Theme, width: f32, rows: impl FnOnce
     });
     ui.painter().set(slot, t.card(list.response.rect, Body::List));
     list.inner
+}
+
+/// Shows `contents` beside something while it is open: a click on `response` opens and closes it, and Escape or a click outside
+/// closes it. It returns what `contents` returns while it is open. `ui.close()` closes it from the inside.
+///
+/// ```
+/// # fn draw(ui: &mut egui::Ui, wrap: &mut bool) {
+/// use viewr::{Button, Switch};
+///
+/// let r = Button::new("View").show(ui);
+/// viewr::popover(ui, &r, |ui| Switch::new(wrap, "Wrap lines").show(ui));
+/// # }
+/// ```
+pub fn popover<R>(ui: &Ui, response: &Response, contents: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let (t, id) = (theme(ui), response.id.with("viewr.popover"));
+    let State { open: before, inner } = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    let mut open = before != response.clicked();
+    if !open && !before {
+        return None;
+    }
+    // While a list inside it is open, a click or Escape is for that.
+    let behavior = if inner { PopupCloseBehavior::IgnoreClicks } else { PopupCloseBehavior::CloseOnClickOutside };
+    let (width, style) = (t.size(|s| s.popover_width), t.clone());
+    let out = Popup::from_response(response)
+        .id(id.with("popup"))
+        .open_bool(&mut open)
+        .close_behavior(behavior)
+        .gap(t.scaled(GAP))
+        .width(width)
+        .info(carry(UiStackInfo::new(UiKind::Popup), &t))
+        .style(move |s: &mut egui::Style| style.apply(s))
+        .frame(Frame::NONE)
+        .show(|ui| {
+            let slot = ui.painter().add(Shape::Noop);
+            let around = t.card_padding();
+            let highest = (ui.ctx().content_rect().height() - 2.0 * (around + t.scaled(GAP))).max(t.control_height());
+            let body = Frame::NONE.inner_margin(margin(around, around)).show(ui, |ui| {
+                ui.set_max_width(width);
+                ScrollArea::vertical().max_height(highest).show(ui, contents).inner
+            });
+            ui.painter().set(slot, t.card(body.response.rect, Body::List));
+            body.inner
+        });
+    open |= inner && ui.input(|i| i.key_pressed(Key::Escape));
+    let now = State { open, inner: open && Popup::is_any_open(ui.ctx()) };
+    ui.data_mut(|d| d.insert_temp(id, now));
+    out.map(|out| out.inner)
+}
+
+/// Whether a popover is open, and a list in it.
+#[derive(Clone, Copy, Default)]
+struct State {
+    open: bool,
+    inner: bool,
 }
 
 /// Shows `text` while the pointer rests on something, also when that is switched off. viewr's components have a `tooltip`

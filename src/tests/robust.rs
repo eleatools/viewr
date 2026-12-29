@@ -53,6 +53,12 @@ fn odd_widths_do_not_stop_the_program() {
                 Dropdown::new(&mut n, &[1, 2], |n| n.to_string()).width(odd).show(ui);
                 Slider::new(&mut n, 0..=10).width(odd).show(ui);
                 Progress::new(0.5).width(odd).show(ui);
+                Progress::new(odd).ring().width(odd).show(ui);
+                Spinner::new().size(odd).show(ui);
+                NumberInput::new(&mut n).step(odd.into()).width(odd).buttons(true).show(ui);
+                RangeSlider::new(&mut 1, &mut 2, 0..=10).step(odd.into()).width(odd).show(ui);
+                List::new(&mut n, &[1, 2], |n| n.to_string()).width(odd).show(ui);
+                Split::columns("odd").share(odd).height(odd).show(ui, |split| split.pane(|ui| ui.label("Pane")));
                 Menu::new("Menu").width(odd).show(ui, |_| ());
                 Grid::new().min_width(odd).show(ui, |grid| grid.cell(|ui| ui.label("Cell")));
                 Table::new(&columns).height(odd).show(ui, 100, |row| row.text("Text"));

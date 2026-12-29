@@ -46,6 +46,12 @@ pub struct Sizes {
     pub handle: f32,
     /// The height of a progress bar.
     pub progress: f32,
+    /// The size of a progress ring.
+    pub ring: f32,
+    /// The widest a [`popover`](crate::popover) gets.
+    pub popover_width: f32,
+    /// How far apart the lines or dots of a [`Pattern`](crate::Pattern) are.
+    pub pattern: f32,
 }
 
 impl Sizes {
@@ -64,6 +70,9 @@ impl Sizes {
         switch: vec2(36.0, 20.0),
         handle: 16.0,
         progress: 10.0,
+        ring: 56.0,
+        popover_width: 280.0,
+        pattern: 24.0,
     };
 
     /// The sizes, with the default in place of those that are of no use.
@@ -84,6 +93,9 @@ impl Sizes {
             (&mut self.switch.y, usual.switch.y),
             (&mut self.handle, usual.handle),
             (&mut self.progress, usual.progress),
+            (&mut self.ring, usual.ring),
+            (&mut self.popover_width, usual.popover_width),
+            (&mut self.pattern, usual.pattern),
         ] {
             *size = usable(*size).unwrap_or(usual);
         }

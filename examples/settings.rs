@@ -4,8 +4,8 @@
 
 use eframe::egui::{self, Align, Layout, Ui, ViewportCommand};
 use viewr::{
-    Answer, Button, Card, Checkbox, Density, Dialog, Dropdown, Page, Palette, Radio, Sidebar, Slider, Status, StatusBar, Style, Switch,
-    Tabs, TextInput, Theme, install, notify, show_notices,
+    Answer, Button, Card, Checkbox, Density, Dialog, Dropdown, FormField, List, Page, Palette, Radio, Sidebar, Slider, Status, StatusBar,
+    Style, Switch, Tabs, TextInput, Theme, install, notify, show_notices,
 };
 
 #[derive(Clone, Copy, PartialEq)]
@@ -41,12 +41,11 @@ impl App {
     fn account(&mut self, ui: &mut Ui) {
         let draft = &mut self.draft;
         Card::new("You").show(ui, |ui| {
-            ui.label("Name");
             let problem = draft.name.trim().is_empty().then_some("A name is needed");
-            TextInput::new(&mut draft.name).error(problem).show(ui);
-            ui.label("E-mail");
+            FormField::new("Name").error(problem).show(ui, |ui| TextInput::new(&mut draft.name).show(ui));
             let problem = (!draft.email.contains('@')).then_some("An address has an @ in it");
-            TextInput::new(&mut draft.email).error(problem).show(ui);
+            let field = FormField::new("E-mail").help("For the summary, and nothing else").error(problem);
+            field.show(ui, |ui| TextInput::new(&mut draft.email).show(ui));
         });
         Card::new("News").show(ui, |ui| {
             Checkbox::new(&mut draft.summary, "Send me a summary").show(ui);
@@ -64,8 +63,7 @@ impl App {
         Card::new("Look").show(ui, |ui| {
             Tabs::new(&mut theme.style, &Style::ALL, |s| s.name.to_string()).show(ui);
             Dropdown::new(&mut theme.palette, &Palette::ALL, |p| p.name.to_string()).show(ui);
-            ui.label("Text size");
-            Slider::new(&mut theme.text_size, 11.0..=18.0).step(0.5).show(ui);
+            FormField::new("Text size").show(ui, |ui| Slider::new(&mut theme.text_size, 11.0..=18.0).step(0.5).show(ui));
             let mut compact = theme.density == Density::Compact;
             Switch::new(&mut compact, "Compact").show(ui);
             theme.density = if compact { Density::Compact } else { Density::Comfortable };
@@ -97,8 +95,11 @@ impl eframe::App for App {
             });
         });
         Sidebar::left("sections").width(180.0).show(ui, |ui| {
-            Radio::new(&mut self.section, Section::Account, "Account").show(ui);
-            Radio::new(&mut self.section, Section::Look, "Look").show(ui);
+            let name = |section: &Section| match section {
+                Section::Account => "Account".into(),
+                Section::Look => "Look".into(),
+            };
+            List::new(&mut self.section, &[Section::Account, Section::Look], name).show(ui);
         });
         Page::new().show(ui, |ui| match self.section {
             Section::Account => self.account(ui),

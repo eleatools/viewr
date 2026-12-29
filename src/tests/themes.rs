@@ -135,6 +135,16 @@ fn text_is_readable_in_every_theme() {
                     ground.blend(p.text.gamma_multiply(0.04)).blend(t.highlight(t.palette.accent)),
                 );
             }
+            for status in [None, Some(Status::Info), Some(Status::Ok), Some(Status::Warn), Some(Status::Error)] {
+                for (what, ground) in [("card", card), ("chosen row", card.blend(t.highlight(p.accent)))] {
+                    let (fill, text) = badge_colors(&t, status, ground);
+                    check(format!("{name} badge {status:?} on a {what}"), text, fill);
+                }
+            }
+            for lit in [0.0, 1.0] {
+                let (fill, _, text) = held_colors(&t, lit);
+                check(format!("{name} pressed button at {lit}"), text, card.blend(fill));
+            }
             for kind in [ButtonKind::Primary, ButtonKind::Secondary, ButtonKind::Quiet, ButtonKind::Danger] {
                 for lit in [0.0, 1.0, 1.6] {
                     let (fill, _, text) = button_colors(&t, kind, lit);
@@ -204,6 +214,11 @@ fn looks(theme: &Theme) -> String {
         notify(ui.ctx(), Status::Info, "Notice");
         show_notices(ui);
     };
+    let page = |ui: &mut Ui| _ = Page::new().pattern(Pattern::Grid).show(ui, |ui| Progress::new(0.5).ring().show(ui));
+    let popover = |ui: &mut Ui| {
+        let r = Button::new("Button").show(ui);
+        popover(ui, &r, |ui| ui.set_width(ui.available_width()));
+    };
     let dialog = |ui: &mut Ui| _ = Dialog::new("Dialog").detail("line\n".repeat(99)).show(ui);
     // Where the first component is in every style.
     let at = pos2(40.0, 50.0);
@@ -214,6 +229,8 @@ fn looks(theme: &Theme) -> String {
         run(vec![key(Key::Tab)], &card),
         run(click(), &list),
         run(click(), &menu),
+        run(click(), &popover),
+        run(vec![], &page),
         run(vec![], &parts),
         run(vec![], &dialog),
     ]
@@ -237,8 +254,11 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         switch: _,
         handle: _,
         progress: _,
+        ring: _,
+        popover_width: _,
+        pattern: _,
     } = Sizes::DEFAULT;
-    let sizes: [Change<Sizes>; 13] = [
+    let sizes: [Change<Sizes>; 16] = [
         ("menu_width", |s| s.menu_width = 250.0),
         ("list_height", |s| s.list_height = 200.0),
         ("tooltip_width", |s| s.tooltip_width = 200.0),
@@ -252,6 +272,9 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         ("switch", |s| s.switch = vec2(50.0, 24.0)),
         ("handle", |s| s.handle = 12.0),
         ("progress", |s| s.progress = 20.0),
+        ("ring", |s| s.ring = 80.0),
+        ("popover_width", |s| s.popover_width = 200.0),
+        ("pattern", |s| s.pattern = 40.0),
     ];
     let Style {
         name: _,
@@ -268,6 +291,7 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         shadow_strength: _,
         highlight: _,
         hover: _,
+        pattern_strength: _,
         focus: _,
         ornaments: _,
         caps: _,
@@ -276,7 +300,7 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         gap: _,
         card_padding: _,
     } = Style::SOFT;
-    let styles: [Change<Style>; 20] = [
+    let styles: [Change<Style>; 21] = [
         ("corner", |s| s.corner = 2.0),
         ("cut", |s| s.cut = 6.0),
         ("flat", |s| s.flat = true),
@@ -290,6 +314,7 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         ("shadow_strength", |s| s.shadow_strength = 0.5),
         ("highlight", |s| s.highlight = 0.5),
         ("hover", |s| s.hover = 0.5),
+        ("pattern_strength", |s| s.pattern_strength = 2.0),
         ("focus", |s| s.focus = 4.0),
         ("ornaments", |s| s.ornaments = true),
         ("caps", |s| s.caps = true),
@@ -326,10 +351,13 @@ fn sizes_that_are_no_use_do_not_stop_the_program() {
                 switch: vec2(bad, bad),
                 handle: bad,
                 progress: bad,
+                ring: bad,
+                popover_width: bad,
+                pattern: bad,
             };
         };
         for style in Style::ALL {
-            let style = style.with(|s| (s.shadow_strength, s.highlight, s.hover, s.focus) = (bad, bad, bad, bad));
+            let style = style.with(|s| (s.shadow_strength, s.highlight, s.hover, s.focus, s.pattern_strength) = (bad, bad, bad, bad, bad));
             looks(&Theme::default().style(style).sizes(sizes));
         }
     }

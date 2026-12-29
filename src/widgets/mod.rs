@@ -39,19 +39,28 @@ macro_rules! component {
     };
 }
 
+mod badge;
+mod banner;
 mod button;
 mod card;
+mod collapsible;
 mod dialog;
 mod dropdown;
+mod empty_state;
 #[cfg(feature = "file-picker")]
 mod file_picker;
+mod form_field;
 mod grid;
+mod icon;
+mod list;
 mod marks;
 mod menu;
 mod notice;
+mod number_input;
 mod popup;
 mod progress;
 mod slider;
+mod split;
 mod status;
 mod table;
 mod tabs;
@@ -60,28 +69,40 @@ mod title_bar;
 mod toggle;
 mod window;
 
+pub use badge::Badge;
+pub use banner::Banner;
 pub use button::{Button, ButtonKind};
 pub use card::Card;
+pub use collapsible::Collapsible;
 pub use dialog::{Answer, Dialog};
 pub use dropdown::Dropdown;
+pub use empty_state::EmptyState;
 #[cfg(feature = "file-picker")]
 pub use file_picker::{FilePicker, Picked, PickerWords};
+pub use form_field::FormField;
 pub use grid::{Grid, GridCells};
+pub use icon::Icon;
+pub use list::List;
 pub use menu::{Menu, MenuBar, MenuItem};
-pub use notice::{Notices, notify, show_notices};
-pub use popup::tooltip;
-pub use progress::Progress;
-pub use slider::Slider;
+pub use notice::{Notice, Notices, notify, show_notices};
+pub use number_input::NumberInput;
+pub use popup::{popover, tooltip};
+pub use progress::{Progress, Spinner};
+pub use slider::{RangeSlider, Slider};
+pub use split::{Split, SplitPanes};
 pub use status::Status;
 pub use table::{Column, Sort, Table, TableResponse, TableRow};
 pub use tabs::Tabs;
 pub use text_input::TextInput;
 pub use title_bar::{TitleBar, WindowButton};
 pub use toggle::{Checkbox, Radio, Switch};
-pub use window::{Page, Sidebar, StatusBar};
+pub use window::{Page, Pattern, Sidebar, StatusBar};
 
 #[cfg(test)]
-pub(crate) use button::colors as button_colors;
+pub(crate) use {
+    badge::colors as badge_colors,
+    button::{colors as button_colors, held as held_colors},
+};
 
 use crate::theme::{Overrides, Theme};
 use egui::{Color32, FontId, Galley, Response, Ui, text::LayoutJob, text::TextWrapping};

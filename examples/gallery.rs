@@ -1,11 +1,14 @@
-//! Every component in every style, then sections and single components that differ from the app.
+//! Every component in every style, and sections and single components that differ from the app. The sidebar chooses between a form
+//! drawn in each style, and the other components in the style of the app.
 //!
 //!     cargo run --example gallery
 
 use eframe::egui::{self, Align, Color32, Layout, Ui};
+use std::collections::BTreeSet;
 use viewr::{
-    Answer, Button, Card, Checkbox, Column, Density, Dialog, Dropdown, Field, Fonts, Grid, Menu, MenuBar, MenuItem, Page, Palette,
-    Progress, Radio, Sidebar, Slider, Sort, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar, install, notify,
+    Answer, Badge, Banner, Button, Card, Checkbox, Collapsible, Column, Density, Dialog, Dropdown, EmptyState, Field, Fonts, FormField,
+    Grid, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern, Progress, Radio, RangeSlider, Sidebar, Slider,
+    Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar, install, notify, popover,
     show_notices, theme, theme_scope,
 };
 
@@ -200,7 +203,199 @@ impl Form {
     }
 }
 
+/// What the page with the other components edits.
+struct Parts {
+    name: String,
+    password: String,
+    find: String,
+    notes: String,
+    weight: f64,
+    seats: u32,
+    toppings: [bool; 3],
+    busy: bool,
+    done: f32,
+    offline: bool,
+    news: bool,
+    marks: [bool; 3],
+    folder: &'static str,
+    city: &'static str,
+    price: (u32, u32),
+    rows: BTreeSet<usize>,
+    tasks: Vec<&'static str>,
+    bin: Vec<&'static str>,
+    wrap: bool,
+    advanced: bool,
+}
+
+const TASKS: [&str; 5] = ["Order paper", "Call the printer", "Check the proofs", "Send the invoice", "Water the plants"];
+const CITIES: [&str; 12] =
+    ["Amsterdam", "Athens", "Berlin", "Brussels", "Copenhagen", "Dublin", "Helsinki", "Lisbon", "Madrid", "Paris", "Prague", "Vienna"];
+
+impl Parts {
+    fn new() -> Self {
+        Self {
+            name: String::new(),
+            password: "correct horse".into(),
+            find: "proofs".into(),
+            notes: "The first line\nand another".into(),
+            weight: 2.5,
+            seats: 4,
+            toppings: [true, false, true],
+            busy: false,
+            done: 0.65,
+            offline: true,
+            news: true,
+            marks: [true, false, false],
+            folder: "Inbox",
+            city: "Lisbon",
+            price: (20, 70),
+            rows: [1, 2].into(),
+            tasks: TASKS.into(),
+            bin: vec![],
+            wrap: true,
+            advanced: false,
+        }
+    }
+
+    fn show(&mut self, ui: &mut Ui) {
+        ui.weak("These follow the style, the palette and the density of the app.");
+        Grid::new().show(ui, |grid| {
+            grid.cell(|ui| Card::new("Forms").show(ui, |ui| self.forms(ui)));
+            grid.cell(|ui| Card::new("Waiting").show(ui, |ui| self.waiting(ui)));
+            grid.cell(|ui| Card::new("Messages").show(ui, |ui| self.messages(ui)));
+            grid.cell(|ui| Card::new("Choosing").show(ui, |ui| self.choosing(ui)));
+            grid.cell(|ui| Card::new("Several rows").show(ui, |ui| self.rows(ui)));
+            grid.cell(|ui| Card::new("Structure").show(ui, |ui| self.structure(ui)));
+        });
+    }
+
+    fn forms(&mut self, ui: &mut Ui) {
+        let problem = self.name.trim().is_empty().then_some("A name is needed");
+        FormField::new("Name").error(problem).show(ui, |ui| TextInput::new(&mut self.name).show(ui));
+        let password = FormField::new("Password").help("At least twelve characters");
+        password.show(ui, |ui| TextInput::new(&mut self.password).reveal("Show the password").show(ui));
+        FormField::new("Weight").show(ui, |ui| NumberInput::new(&mut self.weight).range(0.0..=100.0).step(0.5).unit("kg").show(ui));
+        FormField::new("Seats").show(ui, |ui| NumberInput::new(&mut self.seats).range(1..=12).buttons(true).show(ui));
+        FormField::new("Notes").show(ui, |ui| TextInput::new(&mut self.notes).lines(3).show(ui));
+        let ticked = self.toppings.iter().filter(|on| **on).count();
+        let mut all = ticked == self.toppings.len();
+        let some = ticked > 0 && !all;
+        if Checkbox::new(&mut all, "All toppings").half(some).show(ui).changed() {
+            self.toppings.fill(all);
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (on, name) in self.toppings.iter_mut().zip(["Basil", "Olives", "Capers"]) {
+                Checkbox::new(on, name).show(ui);
+            }
+        });
+    }
+
+    fn waiting(&mut self, ui: &mut Ui) {
+        Switch::new(&mut self.busy, "Something is being done").show(ui);
+        ui.horizontal(|ui| {
+            Button::new("Save").primary().busy(self.busy).show(ui);
+            if self.busy {
+                Spinner::new().show(ui);
+                ui.label("Saving");
+            }
+        });
+        Slider::new(&mut self.done, 0.0..=1.0).show(ui);
+        ui.horizontal(|ui| {
+            Progress::new(self.done).ring().text(format!("{:.0} %", self.done * 100.0)).show(ui);
+            if self.busy {
+                Progress::endless().ring().show(ui);
+            }
+        });
+        Progress::new(self.done).show(ui);
+        if self.busy {
+            Progress::endless().show(ui);
+        }
+    }
+
+    fn messages(&mut self, ui: &mut Ui) {
+        if self.offline && Banner::new(Status::Warn, "You are offline").action("Try again").show(ui) {
+            self.offline = false;
+        }
+        Banner::new(Status::Info, "A new version is out").open(&mut self.news).show(ui);
+        if !(self.offline && self.news) && Button::new("Show the messages again").show(ui).clicked() {
+            (self.offline, self.news) = (true, true);
+        }
+        ui.horizontal_wrapped(|ui| {
+            Badge::new("12").show(ui);
+            for (status, text) in [(Status::Info, "New"), (Status::Ok, "Paid"), (Status::Warn, "Late"), (Status::Error, "Failed")] {
+                Badge::new(text).status(status).show(ui);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (on, (icon, name)) in self.marks.iter_mut().zip([("B", "Bold"), ("I", "Italic"), ("U", "Underlined")]) {
+                if Button::new(name).icon(icon).only_icon().pressed(*on).show(ui).clicked() {
+                    *on = !*on;
+                }
+            }
+            Button::new("Favourite").icon("★").show(ui);
+            let dot = Icon::paint(|painter, rect, color| _ = painter.circle_filled(rect.center(), rect.width() / 4.0, color));
+            Button::new("Record").icon(dot).quiet().show(ui);
+        });
+    }
+
+    fn choosing(&mut self, ui: &mut Ui) {
+        List::new(&mut self.folder, &["Inbox", "Sent", "Drafts"], |s| s.to_string())
+            .icon(|s| match *s {
+                "Inbox" => "📥",
+                "Sent" => "📤",
+                _ => "📝",
+            })
+            .badge(|s| (*s == "Inbox").then(|| Badge::new("3").status(Status::Info)))
+            .show(ui);
+        FormField::new("City").show(ui, |ui| Dropdown::new(&mut self.city, &CITIES, |s| s.to_string()).search("Search").show(ui));
+        let (low, high) = &mut self.price;
+        FormField::new(format!("Price, from {low} to {high}"))
+            .show(ui, |ui| RangeSlider::new(low, high, 0..=100).step(5.0).names("From", "To").show(ui));
+    }
+
+    fn rows(&mut self, ui: &mut Ui) {
+        TextInput::new(&mut self.find).hint("Search").clear("Clear the search").show(ui);
+        let find = self.find.to_lowercase();
+        let found: Vec<&str> = self.tasks.iter().copied().filter(|t| t.to_lowercase().contains(&find)).collect();
+        if found.is_empty() {
+            let nothing = EmptyState::new("Nothing found").text("No task has these words in it").icon("🔍");
+            if nothing.action("Clear the search").show(ui) {
+                self.find.clear();
+            }
+        } else {
+            Table::new(&[Column::new("Task")]).select_many(&mut self.rows).show(ui, found.len(), |row| row.text(found[row.index()]));
+        }
+        self.rows.retain(|row| *row < found.len());
+        if ui.add_enabled(!self.rows.is_empty(), Button::new("Delete").icon("🗑").danger()).clicked() {
+            self.bin = self.rows.iter().map(|row| found[*row]).collect();
+            self.tasks.retain(|task| !self.bin.contains(task));
+            self.rows.clear();
+            Notice::new(Status::Ok, format!("{} deleted", self.bin.len())).action("undelete", "Undo").send(ui.ctx());
+        }
+        if Notice::chosen(ui.ctx(), "undelete") {
+            self.tasks.append(&mut self.bin);
+        }
+    }
+
+    fn structure(&mut self, ui: &mut Ui) {
+        let r = Button::new("View").icon("⚙").show(ui);
+        popover(ui, &r, |ui| {
+            Switch::new(&mut self.wrap, "Wrap lines").show(ui);
+            Dropdown::new(&mut self.folder, &["Inbox", "Sent", "Drafts"], |s| s.to_string()).show(ui);
+        });
+        Collapsible::new("Details").starts_open().show(ui, |ui| ui.label("A section that folds away under its title."));
+        Collapsible::new("Advanced").open(&mut self.advanced).show(ui, |ui| Switch::new(&mut self.wrap, "Wrap lines").show(ui));
+        Split::columns("parts").share(0.4).height(130.0).show(ui, |split| {
+            split.pane(|ui| ui.label("Drag the edge between the two parts, or double-click it to put it back."));
+            split.pane(|ui| ui.label("What does not fit in a part is scrolled. ".repeat(8)));
+        });
+    }
+}
+
 struct Gallery {
+    page: &'static str,
+    parts: Parts,
+    pattern: Option<Pattern>,
     theme: Theme,
     styles: Vec<Style>,
     forms: Vec<Form>,
@@ -221,6 +416,9 @@ impl Gallery {
             s.gap = 6.0;
         });
         Self {
+            page: "Styles",
+            parts: Parts::new(),
+            pattern: None,
             theme: Theme::default(),
             styles: Style::ALL.into_iter().chain([terminal]).collect(),
             forms: vec![Form::new(); 8],
@@ -236,6 +434,7 @@ impl Gallery {
         Menu::new("File").show(ui, |ui| {
             if MenuItem::new("Reset the forms").show(ui).clicked() {
                 self.forms.fill(Form::new());
+                self.parts = Parts::new();
             }
             ui.separator();
             if MenuItem::new("Quit").shortcut("Ctrl+Q").show(ui).clicked() {
@@ -265,6 +464,8 @@ impl Gallery {
     }
 
     fn settings(&mut self, ui: &mut Ui) {
+        List::new(&mut self.page, &["Styles", "Components"], |s| s.to_string()).show(ui);
+        ui.separator();
         let width = ui.available_width();
         ui.weak("Style");
         Dropdown::new(&mut self.theme.style, &self.styles, |s| s.name.to_string()).width(width).show(ui);
@@ -278,6 +479,13 @@ impl Gallery {
         let mut compact = self.theme.density == Density::Compact;
         Switch::new(&mut compact, "Compact").show(ui);
         self.theme.density = if compact { Density::Compact } else { Density::Comfortable };
+        ui.weak("Background");
+        let name = |pattern: &Option<Pattern>| match pattern {
+            Some(Pattern::Grid) => "Grid".into(),
+            Some(Pattern::Dots) => "Dots".into(),
+            _ => "Plain".into(),
+        };
+        Dropdown::new(&mut self.pattern, &[None, Some(Pattern::Grid), Some(Pattern::Dots)], name).width(width).show(ui);
         if Switch::new(&mut self.title_bar, "Own title bar").show(ui).changed() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::Decorations(!self.title_bar));
         }
@@ -367,7 +575,10 @@ impl eframe::App for Gallery {
         let mut open = self.sidebar;
         Sidebar::left("theme").open(&mut open).show(ui, |ui| self.settings(ui));
         self.sidebar = open;
-        Page::new().show(ui, |ui| self.contents(ui));
+        Page::new().pattern(self.pattern).show(ui, |ui| match self.page {
+            "Styles" => self.contents(ui),
+            _ => self.parts.show(ui),
+        });
         show_notices(ui);
         if self.theme != before {
             install(ui.ctx(), self.theme.clone());

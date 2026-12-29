@@ -2,15 +2,16 @@
 
 use super::{
     Menu,
+    list::{current, keep_arrows, walk},
     marks::{ARROW_ROOM, arrow},
     one_line,
 };
 use crate::theme::{HAIRLINE, Overrides, Rows, THICK, Theme, mix, usable};
 use egui::{
-    Align, Color32, CursorIcon, EventFilter, Id, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui,
-    UiBuilder, UiKind, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, CursorIcon, Id, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui, UiBuilder, UiKind,
+    Vec2, WidgetInfo, pos2, vec2,
 };
-use std::cmp::Ordering;
+use std::{cmp::Ordering, collections::BTreeSet};
 
 /// The narrowest a column can be dragged, unless its own width is less.
 const NARROWEST: f32 = 40.0;
@@ -83,9 +84,9 @@ impl Sort {
 pub struct TableResponse {
     /// Another order was chosen: sort the rows.
     pub sorted: bool,
-    /// Another row was selected.
+    /// Another row was selected, or others were.
     pub selected: bool,
-    /// The row that was double-clicked, or selected when Enter was pressed.
+    /// The row that was double-clicked, or the one the keyboard was on when Enter was pressed.
     pub opened: Option<usize>,
 }
 
@@ -116,14 +117,15 @@ pub struct TableResponse {
 /// ```
 ///
 /// The edge of a heading can be dragged to make its column wider, and double-clicked to undo that. When rows can be selected, the
-/// arrow keys, Page Up, Page Down, Home and End move the selection.
+/// arrow keys, Page Up, Page Down, Home and End move the selection. When [several](Table::select_many) can be, Shift extends it, Ctrl
+/// adds or takes away a row that is clicked, and Ctrl+A selects them all.
 #[derive(Debug)]
 #[must_use = "nothing is drawn without `show`"]
 pub struct Table<'a> {
     columns: &'a [Column],
     id: Option<Id>,
     sort: Option<&'a mut Option<Sort>>,
-    select: Option<&'a mut Option<usize>>,
+    select: Select<'a>,
     height: Option<f32>,
     empty: String,
     over: Overrides,
@@ -134,7 +136,7 @@ component!(container ['a] Table<'a>);
 impl<'a> Table<'a> {
     /// A table with these columns.
     pub fn new(columns: &'a [Column]) -> Self {
-        Self { columns, id: None, sort: None, select: None, height: None, empty: String::new(), over: Overrides::default() }
+        Self { columns, id: None, sort: None, select: Select::None, height: None, empty: String::new(), over: Overrides::default() }
     }
     /// Keeps the widths of the columns and how far it is scrolled under this name, wherever the table is drawn. Without it they go by
     /// its place among the other components, and start afresh when something before it comes or goes.
@@ -150,7 +152,12 @@ impl<'a> Table<'a> {
     }
     /// Lets the user select a row. It is kept by its place, so move it along when you sort or remove rows.
     pub fn select(mut self, selected: &'a mut Option<usize>) -> Self {
-        self.select = Some(selected);
+        self.select = Select::One(selected);
+        self
+    }
+    /// The same for any number of rows.
+    pub fn select_many(mut self, selected: &'a mut BTreeSet<usize>) -> Self {
+        self.select = Select::Many(selected);
         self
     }
     /// The most height it takes, headings included. More rows than fit are scrolled. Without it, that is the height there
@@ -213,15 +220,27 @@ impl<'a> Table<'a> {
             let at = |y: f32| ((f64::from(y - top) + above) / f64::from(step)).max(0.0) as usize;
 
             let mut focus = None;
-            if let Some(selected) = &mut self.select {
+            // The keyboard is on this row, and a selection of several goes from the other to it.
+            let place = id.with("place");
+            let mut range = self.select.range(ui.data(|d| d.get_temp(place)), count);
+            if !matches!(self.select, Select::None) {
                 let keys = ui.interact(seen, id.with("keys"), Sense::focusable_noninteractive());
+                keys.widget_info(|| WidgetInfo::new(Role::Table));
                 if keys.has_focus() {
-                    let page = ((seen.height() / step) as usize).max(1);
-                    let (to, open) = keyed(ui, &keys, **selected, count, page);
-                    out.opened = open;
+                    keep_arrows(ui, keys.id);
+                    let (page, now) = ((seen.height() / step) as usize, range.map(|r| r.at));
+                    let many = matches!(self.select, Select::Many(_));
+                    let (to, open, all, extends) = ui.input_mut(|i| {
+                        let extends = i.modifiers.shift;
+                        let to = walk(i, now, count, page, true);
+                        (to, i.consume_key(Modifiers::NONE, Key::Enter), many && i.consume_key(Modifiers::COMMAND, Key::A), extends)
+                    });
+                    out.opened = now.filter(|now| open && self.select.has(*now));
+                    if all {
+                        out.selected |= self.select.all(count);
+                    }
                     if let Some(to) = to {
-                        out.selected = **selected != Some(to);
-                        **selected = Some(to);
+                        out.selected |= self.select.pick(to, &mut range, extends, false);
                         // Only up or down: what is seen from left to right stays.
                         let rect = Rect::from_x_y_ranges(seen.left()..=seen.left(), y(to)..=y(to) + step);
                         ui.scroll_to_rect(rect, None);
@@ -234,9 +253,9 @@ impl<'a> Table<'a> {
                 let rect = Rect::from_min_size(pos2(ui.max_rect().left(), y(i)), vec2(width, step));
                 // It takes clicks but not the keyboard, or Tab would stop at every row.
                 let r = ui.interact(rect, id.with(("row", i)), Sense::CLICK);
-                let chosen = self.select.as_ref().is_some_and(|s| **s == Some(i));
+                let chosen = self.select.has(i);
                 let lit = focus.is_some() && ui.rect_contains_pointer(rect);
-                let edge = chosen && focus.as_ref().is_some_and(Response::has_focus);
+                let edge = range.is_some_and(|r| r.at == i) && focus.as_ref().is_some_and(Response::has_focus);
                 back(ui, t, rect, i, chosen, lit, edge);
                 let mut cells = TableRow {
                     ui: &mut *ui,
@@ -248,6 +267,7 @@ impl<'a> Table<'a> {
                     columns: self.columns,
                     next: 0,
                     name: None,
+                    aloud: edge,
                     response: r,
                     between,
                     indent: 0.0,
@@ -255,11 +275,17 @@ impl<'a> Table<'a> {
                 row(&mut cells);
                 let TableRow { name, response: r, .. } = cells;
                 r.widget_info(|| WidgetInfo::selected(Role::Row, ui.is_enabled(), chosen, name.as_deref().unwrap_or_default()));
-                if let (Some(selected), Some(keys)) = (&mut self.select, &focus)
+                if edge && let Some(keys) = &focus {
+                    current(ui, keys.id, r.id);
+                }
+                if let Some(keys) = &focus
                     && (r.clicked() || r.secondary_clicked())
                 {
-                    out.selected = **selected != Some(i);
-                    **selected = Some(i);
+                    // A menu is for all that are selected, when it opens on one of them.
+                    if r.clicked() || !chosen {
+                        let held = if r.clicked() { ui.input(|i| i.modifiers) } else { Modifiers::NONE };
+                        out.selected |= self.select.pick(i, &mut range, held.shift, held.command);
+                    }
                     keys.request_focus();
                 }
                 if r.double_clicked() {
@@ -268,10 +294,13 @@ impl<'a> Table<'a> {
             }
             if let Some(keys) = &focus
                 && keys.has_focus()
-                && self.select.as_ref().is_some_and(|s| s.is_none())
+                && range.is_none()
             {
                 // Without a selected row to show it on.
                 ui.painter().add(t.surface(seen.shrink(1.0), t.style.corner, Color32::TRANSPARENT, t.ring()));
+            }
+            if let Some(range) = range {
+                ui.data_mut(|d| d.insert_temp(place, range));
             }
             lanes
         });
@@ -358,25 +387,83 @@ impl<'a> Table<'a> {
     }
 }
 
-/// The row to go to and the one to open, by the keys pressed.
-fn keyed(ui: &Ui, keys: &Response, selected: Option<usize>, count: usize, page: usize) -> (Option<usize>, Option<usize>) {
-    ui.memory_mut(|m| m.set_focus_lock_filter(keys.id, EventFilter { vertical_arrows: true, ..Default::default() }));
-    let (last, now) = (count - 1, selected.filter(|s| *s < count));
-    ui.input_mut(|i| {
-        let mut to = None;
-        let mut on = |key, place: usize| {
-            if i.consume_key(Modifiers::NONE, key) {
-                to = Some(place.min(last));
+/// The rows that are selected, if they can be.
+#[derive(Debug)]
+enum Select<'a> {
+    None,
+    One(&'a mut Option<usize>),
+    Many(&'a mut BTreeSet<usize>),
+}
+
+/// Where a selection of several started, and the row the keyboard is on.
+#[derive(Debug, Clone, Copy)]
+struct Range {
+    from: usize,
+    at: usize,
+}
+
+impl Select<'_> {
+    fn has(&self, row: usize) -> bool {
+        match self {
+            Self::None => false,
+            Self::One(one) => **one == Some(row),
+            Self::Many(many) => many.contains(&row),
+        }
+    }
+
+    /// Where the keyboard is, given where it was. Your program may have selected something else since, or removed rows.
+    fn range(&self, before: Option<Range>, count: usize) -> Option<Range> {
+        let only = |at| Range { from: at, at };
+        match self {
+            Self::None => None,
+            Self::One(one) => one.filter(|at| *at < count).map(only),
+            Self::Many(many) => {
+                let first = many.first().copied().filter(|at| *at < count)?;
+                Some(
+                    before
+                        .filter(|r| r.at < count && r.from < count && (many.contains(&r.at) || many.contains(&r.from)))
+                        .unwrap_or(only(first)),
+                )
             }
-        };
-        on(Key::ArrowDown, now.map_or(0, |n| n + 1));
-        on(Key::ArrowUp, now.map_or(last, |n| n.saturating_sub(1)));
-        on(Key::PageDown, now.map_or(0, |n| n + page));
-        on(Key::PageUp, now.map_or(last, |n| n.saturating_sub(page)));
-        on(Key::Home, 0);
-        on(Key::End, last);
-        (to, now.filter(|_| i.consume_key(Modifiers::NONE, Key::Enter)))
-    })
+        }
+    }
+
+    /// Selects a row, or all from the start of the range to it, or adds it or takes it away. Returns whether that changed anything.
+    fn pick(&mut self, row: usize, range: &mut Option<Range>, extends: bool, adds: bool) -> bool {
+        match self {
+            Self::None => false,
+            Self::One(one) => {
+                *range = Some(Range { from: row, at: row });
+                one.replace(row) != Some(row)
+            }
+            Self::Many(many) => {
+                let from = range.map_or(row, |r| r.from);
+                if adds && !extends {
+                    *range = Some(Range { from: row, at: row });
+                    if !many.remove(&row) {
+                        many.insert(row);
+                    }
+                    return true;
+                }
+                let from = if extends { from } else { row };
+                *range = Some(Range { from, at: row });
+                let mut now: BTreeSet<usize> = (from.min(row)..=from.max(row)).collect();
+                if adds {
+                    now.extend(many.iter());
+                }
+                let changed = now != **many;
+                **many = now;
+                changed
+            }
+        }
+    }
+
+    fn all(&mut self, count: usize) -> bool {
+        let Self::Many(many) = self else { return false };
+        let changed = many.len() != count;
+        **many = (0..count).collect();
+        changed
+    }
 }
 
 /// What is behind the cells of a row.
@@ -391,8 +478,14 @@ fn back(ui: &Ui, t: &Theme, rect: Rect, index: usize, chosen: bool, lit: bool, f
         }
         _ => {}
     }
-    if chosen || lit {
-        let fill = if chosen { t.highlight(p.accent) } else { p.text.gamma_multiply(LIT * t.style.hover) };
+    if chosen || lit || focus {
+        let fill = if chosen {
+            t.highlight(p.accent)
+        } else if !lit {
+            Color32::TRANSPARENT
+        } else {
+            p.text.gamma_multiply(LIT * t.style.hover)
+        };
         let edge = if focus { t.ring() } else { Stroke::NONE };
         painter.add(t.surface(rect.shrink2(vec2(0.0, 1.0)), t.style.corner, fill, edge));
     }
@@ -415,6 +508,8 @@ pub struct TableRow<'a> {
     next: usize,
     /// The first text, which names the row for a screen reader.
     name: Option<String>,
+    /// Whether the keyboard is on this row, whose other texts are then a part of its name.
+    aloud: bool,
     response: Response,
     between: Vec2,
     /// Room before the text of the next cell.
@@ -431,7 +526,11 @@ impl TableRow<'_> {
     pub fn text(&mut self, text: impl Into<String>) {
         let (rect, right) = self.advance();
         let text = text.into();
-        self.name.get_or_insert_with(|| text.clone());
+        match &mut self.name {
+            None => self.name = Some(text.clone()),
+            Some(name) if self.aloud => *name = format!("{name}, {text}"),
+            Some(_) => {}
+        }
         let color = self.t.palette.text;
         let text = one_line(self.ui, text, self.t.text_font(), color, rect.width());
         let x = if right { rect.right() - text.size().x } else { rect.left() };

@@ -16,6 +16,16 @@ const TICK: [Vec2; 3] = [vec2(-5.0, 0.0), vec2(-1.5, 3.5), vec2(5.0, -4.0)];
 /// A tick in a box, in parts of the box.
 const BOXED_TICK: [Vec2; 3] = [vec2(0.25, 0.52), vec2(0.43, 0.70), vec2(0.76, 0.32)];
 
+/// The line in a box that is half ticked, as parts of the box.
+const HALF: f32 = 0.26;
+
+/// Half the length of the lines of a plus.
+const PLUS: f32 = 4.0;
+/// An eye: half its width, how high its lids are, its pupil, and in how many steps a lid is drawn.
+const EYE: Vec2 = vec2(6.5, 4.5);
+const PUPIL: f32 = 1.9;
+const LID: usize = 10;
+
 /// Half the width of a cross, and the width of its lines.
 const CROSS: f32 = 3.5;
 const CROSS_LINE: f32 = 1.3;
@@ -32,9 +42,9 @@ const SYMBOL_LINE: f32 = 1.6;
 const SYMBOL_RING: f32 = 7.0;
 const SYMBOL_DOT: f32 = 1.1;
 
-/// An arrow that points along `to`, which is one long and level or upright.
+/// An arrow that points along `to`, which is one long.
 pub(super) fn arrow(t: &Theme, c: Pos2, to: Vec2, color: Color32) -> Shape {
-    let side = vec2(to.y.abs(), to.x.abs()) * t.scaled(ARROW.x);
+    let side = to.rot90() * t.scaled(ARROW.x);
     let tip = to * t.scaled(ARROW.y);
     Shape::line(vec![c - side - tip, c + tip, c + side - tip], Stroke::new(t.scaled(ARROW_LINE), color))
 }
@@ -47,6 +57,36 @@ pub(super) fn tick(t: &Theme, c: Pos2, color: Color32) -> Shape {
 /// The same in a box that is ticked.
 pub(super) fn boxed_tick(t: &Theme, rect: Rect, color: Color32) -> Shape {
     Shape::line(BOXED_TICK.map(|at| rect.min + at * rect.size()).to_vec(), Stroke::new(t.scaled(THICK), color))
+}
+
+/// The mark in a box of which only a part is ticked.
+pub(super) fn half_tick(t: &Theme, rect: Rect, color: Color32) -> Shape {
+    let (c, x) = (rect.center(), rect.width() * HALF);
+    Shape::line_segment([c - vec2(x, 0.0), c + vec2(x, 0.0)], Stroke::new(t.scaled(THICK), color))
+}
+
+/// A plus, or a minus.
+pub(super) fn plus(t: &Theme, c: Pos2, minus: bool, color: Color32) -> Shape {
+    let (r, line) = (t.scaled(PLUS), Stroke::new(t.scaled(ARROW_LINE), color));
+    let level = Shape::line_segment([c - vec2(r, 0.0), c + vec2(r, 0.0)], line);
+    if minus { level } else { Shape::Vec(vec![level, Shape::line_segment([c - vec2(0.0, r), c + vec2(0.0, r)], line)]) }
+}
+
+/// An eye, crossed out while it sees nothing.
+pub(super) fn eye(t: &Theme, c: Pos2, open: bool, color: Color32) -> Shape {
+    let (size, line) = (EYE * t.scaled(1.0), Stroke::new(t.scaled(CROSS_LINE), color));
+    let lid = |up: f32| {
+        let at = |i: usize| {
+            let x = i as f32 / LID as f32 * 2.0 - 1.0;
+            c + vec2(x, up * (1.0 - x * x)) * size
+        };
+        Shape::line((0..=LID).map(at).collect(), line)
+    };
+    let mut parts = vec![lid(1.0), lid(-1.0), Shape::circle_filled(c, t.scaled(PUPIL), color)];
+    if !open {
+        parts.push(Shape::line_segment([c + vec2(-size.x, size.y), c + vec2(size.x, -size.y)], line));
+    }
+    Shape::Vec(parts)
 }
 
 /// The mark of something that can be sent away.

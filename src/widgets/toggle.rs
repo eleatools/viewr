@@ -1,8 +1,8 @@
 //! Things that are on or off, and one of several.
 
-use super::marks::boxed_tick;
+use super::marks::{boxed_tick, half_tick};
 use crate::theme::{HAIRLINE, Overrides, Theme, mix};
-use egui::{Color32, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2};
+use egui::{Color32, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, accesskit, pos2, vec2};
 use std::sync::Arc;
 
 /// A box to tick, for a choice that takes effect with others, such as when a form is sent.
@@ -10,6 +10,7 @@ use std::sync::Arc;
 #[must_use = "nothing is drawn without `show`"]
 pub struct Checkbox<'a> {
     on: &'a mut bool,
+    half: bool,
     label: String,
     pub(super) over: Overrides,
 }
@@ -106,20 +107,45 @@ fn body(t: &Theme, on: f32, hover: f32) -> (Color32, Stroke) {
 impl<'a> Checkbox<'a> {
     /// A box for this value, with text beside it.
     pub fn new(on: &'a mut bool, label: impl Into<String>) -> Self {
-        Self { on, label: label.into(), over: Overrides::default() }
+        Self { on, half: false, label: label.into(), over: Overrides::default() }
+    }
+    /// Shows the box as half ticked, for one that stands for several of which some are on. A click then turns it on:
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui, files: &mut [bool]) {
+    /// let on = files.iter().filter(|on| **on).count();
+    /// let (some, mut all) = (on > 0 && on < files.len(), on == files.len());
+    /// if viewr::Checkbox::new(&mut all, "All files").half(some).show(ui).changed() {
+    ///     files.fill(all);
+    /// }
+    /// # }
+    /// ```
+    pub fn half(mut self, half: bool) -> Self {
+        self.half = half;
+        self
     }
     /// Draws the box. The response is `changed` when it was clicked.
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Self { on, label, over } = self;
+        let Self { on: value, half, label, over } = self;
         over.show(ui, |ui, t| {
-            toggle(ui, t, Role::CheckBox, on, &label, Vec2::splat(t.size(|s| s.mark)), |painter, rect, on, hover| {
+            let mut on = *value && !half;
+            let r = toggle(ui, t, Role::CheckBox, &mut on, &label, Vec2::splat(t.size(|s| s.mark)), |painter, rect, on, hover| {
+                let on = if half { 1.0 } else { on };
                 let (fill, edge) = body(t, on, hover);
                 // Never so round that it is taken for a radio button.
                 painter.add(t.surface(rect, (t.style.corner * BOX_CORNER).min(BOX_ROUNDEST), fill, edge));
-                if on > 0.0 {
+                if half {
+                    painter.add(half_tick(t, rect, t.palette.on_accent));
+                } else if on > 0.0 {
                     painter.add(boxed_tick(t, rect, t.palette.on_accent.gamma_multiply(on)));
                 }
-            })
+            });
+            if r.changed() {
+                *value = on;
+            } else if half {
+                ui.ctx().accesskit_node_builder(r.id, |node| node.set_toggled(accesskit::Toggled::Mixed));
+            }
+            r
         })
     }
 }

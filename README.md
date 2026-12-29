@@ -60,7 +60,17 @@ Whatever a section or component does not name keeps following the app, so your u
 
 ## Components
 
-`Button` `TextInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `Tabs` `Table` `Menu` `MenuBar` `Card` `Grid` `Progress` `Dialog`, the parts of a window with `Page` `Sidebar` `StatusBar`, a `TitleBar` of your own in place of the system's, short notices with `notify`, a `FilePicker`, and a tooltip on any of them
+[![Forms, progress, messages, lists, tables and sections, in the Soft style and the Mono light palette](assets/screenshots/components.png)](assets/screenshots/components.png)
+
+- **Forms:** `TextInput` `NumberInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `RangeSlider`, each with a name, help and errors around it in a `FormField`
+- **Actions:** `Button`, also with an icon, pressed or busy, `Menu` `MenuBar`, and `Menu::context` for a menu on the secondary button
+- **Choosing and showing:** `List` `Tabs` `Table` `Card` `Grid` `Badge` `EmptyState`
+- **Waiting and messages:** `Progress` as a bar or a ring, `Spinner` `Banner` `Dialog`, and short notices with `notify`, or with `Notice` for one that can be undone
+- **Structure:** `Collapsible` `Split`, a `popover`, and a `tooltip` on anything
+- **The window:** `Page` `Sidebar` `StatusBar`, and a `TitleBar` of your own in place of the system's
+- **Files:** a `FilePicker`
+
+viewr brings no icons: an `Icon` is a character, an image or a drawing of yours.
 
 egui's own widgets take the theme's colours, corners, spacing and fonts.
 

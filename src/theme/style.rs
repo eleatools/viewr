@@ -112,6 +112,8 @@ pub struct Style {
     pub highlight: f32,
     /// How strongly components light up under the pointer, as a part of the usual. 0 for not at all.
     pub hover: f32,
+    /// How strongly a [`Pattern`](crate::Pattern) behind a page shows, as a part of the usual. 0 for not at all.
+    pub pattern_strength: f32,
     /// Width of the line around what has the keyboard.
     pub focus: f32,
     /// An accent tab on the top edge of cards and hatch marks on the bottom edge.
@@ -145,6 +147,7 @@ impl Style {
         shadow_strength: 1.0,
         highlight: 0.22,
         hover: 1.0,
+        pattern_strength: 1.0,
         focus: 1.5,
         ornaments: false,
         caps: false,
@@ -169,6 +172,7 @@ impl Style {
         shadow_strength: 1.0,
         highlight: 0.22,
         hover: 1.0,
+        pattern_strength: 1.0,
         focus: 1.5,
         ornaments: false,
         caps: false,
@@ -193,6 +197,7 @@ impl Style {
         shadow_strength: 1.0,
         highlight: 0.22,
         hover: 1.0,
+        pattern_strength: 1.0,
         focus: 1.5,
         ornaments: true,
         caps: true,
@@ -217,6 +222,7 @@ impl Style {
         shadow_strength: 1.0,
         highlight: 0.22,
         hover: 1.0,
+        pattern_strength: 1.0,
         focus: 1.5,
         ornaments: false,
         caps: false,
@@ -241,6 +247,7 @@ impl Style {
         shadow_strength: 1.0,
         highlight: 0.22,
         hover: 1.0,
+        pattern_strength: 1.0,
         focus: 1.5,
         ornaments: false,
         caps: false,

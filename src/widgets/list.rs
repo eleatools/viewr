@@ -1,0 +1,183 @@
+//! A list to pick one of.
+
+use super::{Badge, Icon, one_line};
+use crate::theme::{Overrides, Theme, usable};
+use egui::{Color32, EventFilter, Id, InputState, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
+
+/// Space between two rows, beside the text of one and after its icon.
+const BETWEEN: f32 = 2.0;
+const PAD: f32 = 8.0;
+const AFTER_ICON: f32 = 8.0;
+
+type Of<'a, T, R> = Option<Box<dyn Fn(&T) -> R + 'a>>;
+
+/// A list to pick one of, such as the pages of an app in a [`Sidebar`](crate::Sidebar). The arrow keys, Page Up, Page Down, Home
+/// and End move the choice.
+///
+/// ```
+/// # fn draw(ui: &mut egui::Ui, folder: &mut String, folders: &[String], unread: impl Fn(&String) -> usize) {
+/// use viewr::{Badge, List};
+///
+/// List::new(folder, folders, |f| f.clone())
+///     .badge(|f| (unread(f) > 0).then(|| Badge::new(unread(f).to_string())))
+///     .show(ui);
+/// # }
+/// ```
+///
+/// It is as high as its options, so put a long one where it can scroll. Only the rows that can be seen are drawn.
+#[must_use = "nothing is drawn without `show`"]
+pub struct List<'a, T> {
+    value: &'a mut T,
+    options: &'a [T],
+    name: Box<dyn Fn(&T) -> String + 'a>,
+    icon: Of<'a, T, Icon>,
+    badge: Of<'a, T, Option<Badge>>,
+    width: Option<f32>,
+    pub(super) over: Overrides,
+}
+
+component!(['a, T: PartialEq + Clone] List<'a, T>);
+
+impl<'a, T: PartialEq + Clone> List<'a, T> {
+    /// A list of `options`. `name` gives the text of each.
+    pub fn new(value: &'a mut T, options: &'a [T], name: impl Fn(&T) -> String + 'a) -> Self {
+        Self { value, options, name: Box::new(name), icon: None, badge: None, width: None, over: Overrides::default() }
+    }
+    /// Puts an icon before the text of each.
+    pub fn icon<I: Into<Icon>>(mut self, icon: impl Fn(&T) -> I + 'a) -> Self {
+        self.icon = Some(Box::new(move |option| icon(option).into()));
+        self
+    }
+    /// Puts a badge at the end of those that have one.
+    pub fn badge(mut self, badge: impl Fn(&T) -> Option<Badge> + 'a) -> Self {
+        self.badge = Some(Box::new(badge));
+        self
+    }
+    /// The width in points. Without it, the list takes the width there is.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = usable(width);
+        self
+    }
+
+    /// Draws the list. The response is `changed` when another option was picked.
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let Self { value, options, name, icon, badge, width, over } = self;
+        over.show(ui, |ui, t| {
+            let size = vec2(width.unwrap_or_else(|| ui.available_width()).max(1.0), height(t, options.len()));
+            // One stop for Tab, however many rows there are.
+            let (rect, mut r) = ui.allocate_exact_size(size, Sense::focusable_noninteractive());
+            r.widget_info(|| WidgetInfo::new(Role::ListBox));
+            let mut to = None;
+            if r.has_focus() && !options.is_empty() {
+                let page = (ui.clip_rect().height() / step(t)) as usize;
+                let now = options.iter().position(|o| o == value);
+                keep_arrows(ui, r.id);
+                to = ui.input_mut(|i| walk(i, now, options.len(), page, true));
+            }
+            let mut picked = to;
+            rows(ui, t, rect, options.len(), to, |ui, i, row| {
+                let option = &options[i];
+                let (label, chosen) = (name(option), option == value);
+                // It takes clicks but not the keyboard.
+                let click = ui.interact(row, r.id.with(i), Sense::CLICK);
+                click.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, ui.is_enabled(), chosen, &label));
+                let fill = back(ui, t, row, chosen, click.hovered(), chosen && r.has_focus());
+                let (mut left, mut right) = (row.left() + t.scaled(PAD), row.right() - t.scaled(PAD));
+                if chosen && r.has_focus() {
+                    current(ui, r.id, click.id);
+                }
+                if let Some(icon) = &icon {
+                    let (size, color) = (Icon::size(t), if chosen { t.palette.accent } else { t.palette.muted });
+                    icon(option).draw(ui, t, pos2(left + size / 2.0, row.center().y), size, color);
+                    left += size + t.scaled(AFTER_ICON);
+                }
+                if let Some(badge) = badge.as_ref().and_then(|badge| badge(option)) {
+                    right -= badge.place(ui, t, pos2(right, row.center().y), t.card_fill().blend(fill)) + t.scaled(PAD);
+                }
+                let text = one_line(ui, label, t.text_font(), t.palette.text, right - left);
+                ui.painter().galley(pos2(left, row.center().y - text.size().y / 2.0), text, t.palette.text);
+                if click.clicked() {
+                    picked = Some(i);
+                    r.request_focus();
+                }
+            });
+            if r.has_focus() && !options.contains(value) {
+                // Without a chosen row to show it on.
+                ui.painter().add(t.surface(rect.intersect(ui.clip_rect()), t.style.corner, Color32::TRANSPARENT, t.ring()));
+            }
+            if let Some(option) = picked.map(|i| &options[i])
+                && option != value
+            {
+                *value = option.clone();
+                r.mark_changed();
+            }
+            r
+        })
+    }
+}
+
+fn step(t: &Theme) -> f32 {
+    t.control_height() + t.scaled(BETWEEN)
+}
+
+/// How high this many rows are.
+pub(super) fn height(t: &Theme, count: usize) -> f32 {
+    (count as f32 * step(t) - t.scaled(BETWEEN)).max(0.0)
+}
+
+/// Draws the rows of a list in `rect` that can be seen, and scrolls to one of them.
+pub(super) fn rows(ui: &mut Ui, t: &Theme, rect: Rect, count: usize, to: Option<usize>, mut draw: impl FnMut(&mut Ui, usize, Rect)) {
+    let (step, seen) = (step(t), ui.clip_rect());
+    let place = |i: usize| Rect::from_min_size(pos2(rect.left(), rect.top() + i as f32 * step), vec2(rect.width(), t.control_height()));
+    if let Some(to) = to {
+        ui.scroll_to_rect(place(to), None);
+    }
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let at = |y: f32| ((y - rect.top()) / step).max(0.0) as usize;
+    for i in at(seen.top())..at(seen.bottom()).saturating_add(1).min(count) {
+        draw(ui, i, place(i));
+    }
+}
+
+/// What is behind the text of a row. Returns its colour.
+pub(super) fn back(ui: &Ui, t: &Theme, row: Rect, chosen: bool, here: bool, focus: bool) -> Color32 {
+    let fill = match (here, chosen) {
+        (true, _) => t.highlight(t.palette.accent),
+        (false, true) => t.faint(t.palette.accent),
+        _ => return Color32::TRANSPARENT,
+    };
+    ui.painter().add(t.surface(row, t.style.corner, fill, if focus { t.ring() } else { Stroke::NONE }));
+    fill
+}
+
+/// Tells a screen reader that the keyboard, which `list` has, is on this row.
+pub(super) fn current(ui: &Ui, list: Id, row: Id) {
+    ui.ctx().accesskit_node_builder(list, |node| node.set_active_descendant(row.accesskit_id()));
+}
+
+/// Has the up and down keys go to what has the keyboard, rather than to the next component.
+pub(super) fn keep_arrows(ui: &Ui, id: Id) {
+    ui.memory_mut(|m| m.set_focus_lock_filter(id, EventFilter { vertical_arrows: true, ..Default::default() }));
+}
+
+/// The row to go to from `now` by the keys pressed, among `count` of which a `page` can be seen. `ends` is for Home and End.
+pub(super) fn walk(i: &mut InputState, now: Option<usize>, count: usize, page: usize, ends: bool) -> Option<usize> {
+    let last = count.checked_sub(1)?;
+    let (mut to, page) = (None, page.max(1));
+    let mut on = |key, place: usize| {
+        if i.consume_key(Modifiers::NONE, key) {
+            to = Some(place.min(last));
+        }
+    };
+    on(Key::ArrowDown, now.map_or(0, |n| n + 1));
+    on(Key::ArrowUp, now.map_or(last, |n| n.saturating_sub(1)));
+    on(Key::PageDown, now.map_or(0, |n| n + page));
+    on(Key::PageUp, now.map_or(last, |n| n.saturating_sub(page)));
+    if ends {
+        on(Key::Home, 0);
+        on(Key::End, last);
+    }
+    to
+}

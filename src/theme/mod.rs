@@ -10,7 +10,6 @@ mod style;
 pub use fonts::Fonts;
 pub(crate) use paint::{Body, HAIRLINE, THICK, margin};
 pub use palette::Palette;
-#[cfg(test)]
 pub(crate) use palette::contrast;
 pub(crate) use palette::{mix, readable_on};
 pub(crate) use scope::{Overrides, carry};
@@ -121,6 +120,7 @@ impl Theme {
             (&mut style.cut, usual.cut),
             (&mut style.border, usual.border),
             (&mut style.shadow_strength, usual.shadow_strength),
+            (&mut style.pattern_strength, usual.pattern_strength),
             (&mut style.highlight, usual.highlight),
             (&mut style.hover, usual.hover),
             (&mut style.focus, usual.focus),

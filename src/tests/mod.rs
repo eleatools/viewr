@@ -2,13 +2,20 @@
 
 mod controls;
 mod dialogs;
+mod forms;
 mod lists;
 mod robust;
+mod states;
+mod structure;
 mod table;
 mod themes;
 mod window;
 
-use crate::{theme::contrast, widgets::button_colors, *};
+use crate::{
+    theme::contrast,
+    widgets::{badge_colors, button_colors, held_colors},
+    *,
+};
 use egui::{Color32, Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, Ui, epaint::ClippedShape, pos2, vec2};
 
 fn frame(ctx: &Context, events: Vec<Event>, draw: impl FnMut(&mut Ui)) -> Vec<ClippedShape> {
@@ -51,7 +58,6 @@ fn everything(ui: &mut Ui) {
     MenuBar::new().docked().show(ui, |ui| Menu::new("Docked").show(ui, |_| ()));
     StatusBar::new().show(ui, |ui| ui.label("Status"));
     Sidebar::left("everything").show(ui, |ui| ui.label("Sidebar"));
-    Page::new().show(ui, |ui| ui.label("Page"));
     Grid::new().show(ui, |grid| (0..3).for_each(|_| _ = grid.cell(|ui| Card::new("Cell").show(ui, |ui| ui.label("Text")))));
     Card::new("Title").show(ui, |ui| {
         for kind in [ButtonKind::Primary, ButtonKind::Secondary, ButtonKind::Quiet, ButtonKind::Danger] {
@@ -72,7 +78,13 @@ fn everything(ui: &mut Ui) {
             row.text("Text");
             row.cell(|ui| ui.label("Label"));
         });
+        everything_more(ui);
     });
+    // Last, as they take all the room that is left.
+    Page::new().show(ui, |ui| ui.label("Page"));
+    for pattern in [Pattern::Grid, Pattern::Dots] {
+        Page::new().pattern(pattern).show(ui, |ui| ui.label("Pattern"));
+    }
     let dialog = Dialog::new("Dialog").status(Status::Info).text("Text").detail("Detail").cancel("Cancel").other("Other");
     dialog.show_with(ui, |ui| {
         TextInput::new(&mut text).autofocus().show(ui);
@@ -80,7 +92,38 @@ fn everything(ui: &mut Ui) {
     for status in [Status::Info, Status::Ok, Status::Warn, Status::Error] {
         notify(ui.ctx(), status, "Notice");
     }
+    Notice::new(Status::Ok, "Notice with an action").action("everything", "Undo").send(ui.ctx());
     show_notices(ui);
+}
+
+fn everything_more(ui: &mut Ui) {
+    let (mut text, mut on, mut n, mut high, mut choice) = (String::from("text"), true, 3, 7, 2);
+    FormField::new("Field").help("Help").show(ui, |ui| TextInput::new(&mut text).reveal("Show").clear("Clear").unit("kg").show(ui));
+    FormField::new("Wrong").error(Some("Wrong")).show(ui, |ui| NumberInput::new(&mut n).range(0..=9).unit("kg").buttons(true).show(ui));
+    TextInput::new(&mut text).lines(3).clear("Clear").show(ui);
+    Checkbox::new(&mut on, "Half").half(true).show(ui);
+    Spinner::new().show(ui);
+    Progress::endless().show(ui);
+    Progress::endless().ring().show(ui);
+    Progress::new(0.6).ring().text("60 %").show(ui);
+    Button::new("Busy").icon("★").busy(true).show(ui);
+    for pressed in [true, false] {
+        Button::new("Icon").icon("★").only_icon().pressed(pressed).show(ui);
+    }
+    Badge::new("9").status(Status::Error).show(ui);
+    Banner::new(Status::Warn, "Banner").open(&mut on).action("Action").show(ui);
+    EmptyState::new("Empty").text("Text").icon("★").action("Action").show(ui);
+    List::new(&mut choice, &[1, 2, 3], |n| n.to_string()).icon(|_| "★").badge(|n| (*n > 1).then(|| Badge::new("9"))).show(ui);
+    Dropdown::new(&mut choice, &[1, 2, 3], |n| n.to_string()).search("Search").show(ui);
+    RangeSlider::new(&mut n, &mut high, 0..=10).show(ui);
+    let mut many = [1, 2].into();
+    Table::new(&[Column::new("Many")]).id("many").select_many(&mut many).show(ui, 3, |row| row.text("Text"));
+    Collapsible::new("Section").starts_open().show(ui, |ui| ui.label("Inside"));
+    let r = Button::new("Popover").show(ui);
+    popover(ui, &r, |ui| Dropdown::new(&mut choice, &[1, 2, 3], |n| n.to_string()).show(ui));
+    for split in [Split::columns("beside"), Split::rows("above").fixed()] {
+        split.height(80.0).show(ui, |split| (0..3).for_each(|_| _ = split.pane(|ui| ui.label("Pane"))));
+    }
 }
 
 /// Every text drawn, with its place.

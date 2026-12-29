@@ -1,7 +1,7 @@
 //! The parts of a window: bars and sidebars along its edges, and the page between them.
 
-use crate::theme::{LINE, Overrides, Theme, margin, theme, theme_scope, usable};
-use egui::{Align, Context, Frame, Id, Layout, Panel, Rect, ScrollArea, Stroke, Ui, Vec2, vec2};
+use crate::theme::{HAIRLINE, LINE, Overrides, THICK, Theme, margin, mix, theme, theme_scope, usable};
+use egui::{Align, Color32, Context, Frame, Id, Layout, Mesh, Panel, Rect, ScrollArea, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use std::sync::Arc;
 
 /// Space around the contents of a status bar, and how much higher than a line of text it is inside.
@@ -202,6 +202,59 @@ fn padded<R>(ui: &mut Ui, t: &Theme, contents: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::NONE.inner_margin(margin).show(ui, page).inner
 }
 
+/// The least space between the lines or dots of a pattern, and how many dots there are at most.
+const CLOSEST: f32 = 8.0;
+const DOTS: f32 = 20_000.0;
+/// How far lines and dots are from the background to the text.
+const GRID: f32 = 0.05;
+const DOT: f32 = 0.16;
+
+/// What a [`Page`] can have behind its contents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Pattern {
+    /// Thin lines across and down.
+    Grid,
+    /// Small dots.
+    Dots,
+}
+
+impl Pattern {
+    fn paint(self, ui: &Ui, t: &Theme) {
+        let rect = ui.max_rect().intersect(ui.clip_rect());
+        if !rect.is_positive() || !rect.is_finite() {
+            return;
+        }
+        let far = (rect.area() / DOTS).sqrt();
+        let step = t.size(|s| s.pattern).max(CLOSEST).max(far);
+        let (pixels, mut mesh) = (ui.pixels_per_point(), Mesh::default());
+        // On whole pixels, or some would look thicker than others.
+        let sharp = |v: f32| (v * pixels).round() / pixels;
+        let places = |from: f32, to: f32| (1..).map(move |i| from + i as f32 * step).take_while(move |at| *at < to).map(sharp);
+        let color = |strength: f32| -> Color32 { mix(t.palette.bg, t.palette.text, strength * t.style.pattern_strength) };
+        match self {
+            Self::Grid => {
+                let line = sharp(HAIRLINE).max(1.0 / pixels);
+                for x in places(rect.left(), rect.right()) {
+                    mesh.add_colored_rect(Rect::from_min_max(pos2(x, rect.top()), pos2(x + line, rect.bottom())), color(GRID));
+                }
+                for y in places(rect.top(), rect.bottom()) {
+                    mesh.add_colored_rect(Rect::from_min_max(pos2(rect.left(), y), pos2(rect.right(), y + line)), color(GRID));
+                }
+            }
+            Self::Dots => {
+                let dot = Vec2::splat(sharp(THICK * 0.75).max(1.0 / pixels));
+                for y in places(rect.top(), rect.bottom()) {
+                    for x in places(rect.left(), rect.right()) {
+                        mesh.add_colored_rect(Rect::from_min_size(pos2(x, y), dot), color(DOT));
+                    }
+                }
+            }
+        }
+        ui.painter().add(Shape::mesh(mesh));
+    }
+}
+
 /// What is left of the window between the bars and sidebars, in the colour of the theme and with space around its contents.
 ///
 /// ```
@@ -226,6 +279,7 @@ fn padded<R>(ui: &mut Ui, t: &Theme, contents: impl FnOnce(&mut Ui) -> R) -> R {
 #[must_use = "nothing is drawn without `show`"]
 pub struct Page {
     scrolls: bool,
+    pattern: Option<Pattern>,
     over: Overrides,
 }
 
@@ -240,7 +294,7 @@ impl Default for Page {
 impl Page {
     /// A page that scrolls when its contents do not fit.
     pub fn new() -> Self {
-        Self { scrolls: true, over: Overrides::default() }
+        Self { scrolls: true, pattern: None, over: Overrides::default() }
     }
     /// Keeps the page in place, for contents that fill it and scroll by themselves, such as one long table.
     pub fn fixed(mut self) -> Self {
@@ -248,12 +302,23 @@ impl Page {
         self
     }
 
+    /// Draws a faint pattern behind the contents, which stays in place when they scroll. How far apart its lines or dots are is a
+    /// [size](crate::Sizes::pattern) of the theme, never below 8 points, and how strongly they show a part of its
+    /// [style](crate::Style::pattern_strength).
+    pub fn pattern(mut self, pattern: impl Into<Option<Pattern>>) -> Self {
+        self.pattern = pattern.into();
+        self
+    }
+
     /// Draws the page, and returns what `contents` returns.
     pub fn show<R>(self, ui: &mut Ui, contents: impl FnOnce(&mut Ui) -> R) -> R {
-        let Self { scrolls, over } = self;
+        let Self { scrolls, pattern, over } = self;
         let t = over.on(theme(ui));
         let page = egui::CentralPanel::no_frame().frame(Frame::NONE.fill(t.palette.bg));
         let inside = |ui: &mut Ui| {
+            if let Some(pattern) = pattern {
+                pattern.paint(ui, &t);
+            }
             if scrolls { scrolled(ui, &t, Id::unique("viewr.page"), contents) } else { padded(ui, &t, contents) }
         };
         page.show(ui, |ui| theme_scope(ui, |_| Theme::clone(&t), inside)).inner

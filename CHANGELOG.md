@@ -2,6 +2,19 @@
 
 What changes for apps that use viewr, the newest version first. Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new second number (0.1 to 0.2) can need changes in your app, and a new third number does not.
 
+## Unreleased
+
+Apps made for 0.1 need no changes.
+
+- **Forms:** `FormField` puts a name, help and errors around a component, and `NumberInput` is a field for numbers. `TextInput` can have several lines, a unit, and buttons that empty it or show a password. `Checkbox` can be half ticked.
+- **Waiting:** `Spinner`, and `Progress` as a ring or without a known end. A `Button` can be busy.
+- **Messages:** `Banner` stays in the page, `Badge` marks a word or a number, and `EmptyState` says what to do where there is nothing yet. A `Notice` can have an action, such as Undo.
+- **Choosing:** `List`, and `RangeSlider` with two handles. A `Dropdown` can be searched, and a `Table` can have several rows selected.
+- **Buttons:** an `Icon` beside the text or in place of it, and buttons that stay pressed.
+- **Structure:** `Collapsible`, `Split` with an edge that can be dragged, `popover`, and a pattern of lines or dots behind a `Page`.
+- **Screen readers:** they are told which row of a `List` or `Table` the keyboard is on, and a `Slider` can have a `name`.
+- **Themes:** the sizes `ring`, `popover_width` and `pattern`, and `pattern_strength` in a style.
+
 ## 0.1.0 (2026-12-29)
 
 The first version, for egui 0.38 and Rust 1.96 or newer.
