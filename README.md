@@ -1,6 +1,11 @@
 # viewr
 
-Ready-made components for [egui](https://github.com/emilk/egui), in several styles that can be mixed in one app.
+viewr (pronounced "viewer") is a set of ready-made components for [egui](https://github.com/emilk/egui), the Rust GUI library: forms, tables, menus, dialogs and window parts, in five styles you can mix in one app.
+
+| | |
+|---|---|
+| [![A project window with a form and a table, in the Soft style and the Teal dark palette](assets/screenshots/soft.png)](assets/screenshots/soft.png) | [![The same window in the Plain style and the Mono light palette](assets/screenshots/plain.png)](assets/screenshots/plain.png) |
+| [![The same window in the Outline style and the Brick light palette](assets/screenshots/outline.png)](assets/screenshots/outline.png) | [![The same window in the Technical style and the Field dark palette](assets/screenshots/technical.png)](assets/screenshots/technical.png) |
 
 ```rust
 // Once, at start: the theme of the whole app.
@@ -64,13 +69,23 @@ egui's own widgets take the theme's colours, corners, spacing and fonts.
 | Example | What it shows |
 |---|---|
 | [`hello`](examples/hello.rs) | the smallest app |
+| [`project`](examples/project.rs) | the window in the pictures above, in four looks |
 | [`settings`](examples/settings.rs) | a form in pages, errors, and a question before changes are lost |
 | [`files`](examples/files.rs) | a table to sort and select in, menus, and a status bar |
 | [`themes`](examples/themes.rs) | a palette, a style and sizes of your own, for the app, a section or one component |
 | [`picker`](examples/picker.rs) | choosing files, a folder and where to save; add `--features file-picker` |
+| [`system_picker`](examples/system_picker.rs) | the file dialog of the system in place of viewr's, with the crate `rfd` |
 | [`gallery`](examples/gallery.rs) | every component in every style |
 
-viewr needs only egui, so it works in any program on egui 0.38. It builds with Rust 1.96 or newer. The `fonts` feature, on by default, bundles the typefaces (0.8 MB). The `file-picker` feature, off by default, adds the `FilePicker`: it gives your app the paths that were chosen, and leaves reading and writing to it. The user can add a folder in it, which an app can switch off.
+## Where it runs
+
+viewr needs only egui 0.38 and draws only through it, so it goes where egui goes: Windows, macOS, Linux, the web, and game engines whose egui integration uses that version. Two parts are for the desktop: the `TitleBar`, which stands in for that of a system window, and the `FilePicker`, which needs the files of a computer.
+
+It builds with Rust 1.96 or newer.
+
+## Features
+
+The `fonts` feature, on by default, bundles the typefaces (0.8 MB). The `file-picker` feature, off by default, adds the `FilePicker`: it gives your app the paths that were chosen, and leaves reading and writing to it. The user can add a folder in it, which an app can switch off.
 
 ## Licences
 

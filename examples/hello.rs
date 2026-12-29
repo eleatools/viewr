@@ -15,7 +15,7 @@ impl eframe::App for App {
         Page::new().show(ui, |ui| {
             Card::new("Hello").show(ui, |ui| {
                 TextInput::new(&mut self.name).hint("Your name").show(ui);
-                if Button::new("Greet").primary().show(ui).clicked() {
+                if ui.add_enabled(!self.name.is_empty(), Button::new("Greet").primary()).clicked() {
                     notify(ui.ctx(), Status::Ok, format!("Hello, {}!", self.name));
                 }
             });
@@ -29,5 +29,6 @@ fn main() -> eframe::Result {
         install(&cc.egui_ctx, Theme::default());
         Ok(Box::new(App::default()) as Box<dyn eframe::App>)
     };
-    eframe::run_native("Hello", eframe::NativeOptions::default(), Box::new(run))
+    let viewport = egui::ViewportBuilder::default().with_inner_size([380.0, 260.0]);
+    eframe::run_native("Hello", eframe::NativeOptions { viewport, ..Default::default() }, Box::new(run))
 }
