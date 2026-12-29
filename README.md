@@ -27,7 +27,7 @@ An app with a window needs viewr and [eframe](https://crates.io/crates/eframe), 
 ```toml
 [dependencies]
 eframe = "0.38"
-viewr = "0.1"
+viewr = "0.2"
 ```
 
 [`examples/hello.rs`](examples/hello.rs) is a whole app in some thirty lines, to start from.
