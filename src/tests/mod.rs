@@ -29,7 +29,7 @@ fn button(at: Pos2, pressed: bool) -> Vec<Event> {
 }
 
 fn key(key: Key) -> Vec<Event> {
-    vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]
+    [true, false].map(|pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }).into()
 }
 
 /// How many shapes with cut corners were drawn, which only the technical style has.

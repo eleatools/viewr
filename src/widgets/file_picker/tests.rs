@@ -1,5 +1,8 @@
-use super::{files::user_folders, *};
-use egui::{Event, PointerButton, Pos2, RawInput, Rect, Shape, epaint::ClippedShape};
+use super::{
+    files::{device, user_folders},
+    *,
+};
+use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, Shape, epaint::ClippedShape};
 use std::{
     fs,
     time::{Duration, Instant},
@@ -94,7 +97,8 @@ impl Run {
         self.settle();
     }
     fn key(&mut self, key: Key) {
-        self.frame(vec![Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE }]);
+        let event = |pressed| Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+        self.frame(vec![event(true), event(false)]);
         self.settle();
     }
     fn files(&self) -> Vec<&str> {
@@ -287,4 +291,32 @@ fn no_window_is_too_small_for_it() {
             out.textures_delta.clear();
         }
     }
+}
+
+#[test]
+fn a_name_cannot_pass_for_something_else() {
+    let shown = |name: &str| visible(name.as_ref());
+    assert_eq!(shown("a\nPress Replace"), "a\u{FFFD}Press Replace");
+    assert_eq!(shown("photo\u{202E}gnp.exe"), "photo\u{FFFD}gnp.exe");
+    assert_eq!(shown("été 数 می\u{200C}خواهم.txt"), "été 数 می\u{200C}خواهم.txt", "what words are written with stays");
+    for name in ["", ".", "..", "../up", "/etc/passwd", "a\nb", "a\0b"] {
+        assert!(!usable_name(name), "{name:?}");
+    }
+    assert!(usable_name("a..b") && usable_name(".hidden"));
+    for name in ["NUL", "nul.txt", "Con .tar.gz", "COM1", "lpt9.log"] {
+        assert!(device(name), "{name}");
+        assert_eq!(usable_name(name), !cfg!(windows), "{name}");
+    }
+    for name in ["null", "console.txt", "COM", "COM10", "COM0", "a.nul", "LPTé"] {
+        assert!(!device(name), "{name}");
+    }
+}
+
+#[test]
+fn a_suggested_name_does_not_lead_to_another_folder() {
+    let folder = Folder::new("suggested");
+    let mut run = Run::new(FilePicker::save("../out.txt").start_in(folder.0.join("Sub")));
+    run.click("Save", 1);
+    run.key(Key::Enter);
+    assert_eq!(run.picked, None);
 }

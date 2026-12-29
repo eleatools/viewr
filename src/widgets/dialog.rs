@@ -3,7 +3,8 @@
 use super::{Button, marks::symbol, status::Status};
 use crate::theme::{Body, Overrides, Theme, carry, margin, theme, usable};
 use egui::{
-    Align, Context, Frame, Id, Key, Label, Layout, Modal, Modifiers, RichText, ScrollArea, Sense, Shape, Ui, UiKind, UiStackInfo, vec2,
+    Align, Context, Event, Frame, Id, Key, Label, Layout, Modal, Modifiers, RichText, ScrollArea, Sense, Shape, Ui, UiKind, UiStackInfo,
+    vec2,
 };
 
 /// Space kept between a dialog and the edges of the window.
@@ -282,7 +283,12 @@ impl Dialog {
     }
 }
 
-/// Whether a key was pressed, which nothing else sees after this.
-fn pressed(ctx: &Context, key: Key) -> bool {
-    ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key))
+/// Whether a key was pressed, which nothing else sees after this. One that is held down from before does not count, as it
+/// would answer a question that nobody has read.
+pub(super) fn pressed(ctx: &Context, key: Key) -> bool {
+    ctx.input_mut(|i| {
+        let now = |e: &Event| matches!(e, Event::Key { key: k, pressed: true, repeat: false, .. } if *k == key);
+        let new = i.events.iter().any(now);
+        i.consume_key(Modifiers::NONE, key) && new
+    })
 }

@@ -81,6 +81,25 @@ fn the_key_that_opens_a_dialog_does_not_answer_it_nor_the_other_way_round() {
 }
 
 #[test]
+fn a_key_that_stays_down_does_not_answer_a_dialog() {
+    for held in [Key::Enter, Key::Escape] {
+        let ctx = with(Theme::default());
+        let down = &key(held)[..1];
+        frame(&ctx, down.to_vec(), |_| ());
+        let mut answer = None;
+        let mut run = |events| {
+            frame(&ctx, events, |ui| answer = answer.or(Dialog::new("Send?").cancel("Cancel").show(ui)));
+            answer
+        };
+        for _ in 0..5 {
+            assert_eq!(run(down.to_vec()), None);
+        }
+        run(key(held)[1..].to_vec());
+        assert!(run(key(held)).is_some(), "pressed again, it does");
+    }
+}
+
+#[test]
 fn a_field_in_a_dialog_has_the_keyboard_at_once_and_enter_in_it_accepts() {
     let ctx = with(Theme::default());
     let (mut name, mut on, mut answer, mut focused) = (String::new(), false, None, false);

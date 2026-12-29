@@ -52,7 +52,8 @@ impl Fonts {
     /// Gives egui a font of your own, for ordinary text. Text of one width stays in the default font until it is given one with
     /// [`load_mono`](Self::load_mono). Symbols that the font lacks come from egui's.
     ///
-    /// Returns `None` when the bytes are not a TrueType or OpenType font. Pass the result to [`install`](crate::install), which
+    /// Returns `None` when the bytes are not a TrueType or OpenType font. One that is damaged inside can still stop the program
+    /// when it is drawn, so do not load fonts from a source you do not trust. Pass the result to [`install`](crate::install), which
     /// uses it from the next frame on. The name stands for the font: once it is loaded, loading it again keeps the first.
     pub fn load(ctx: &Context, name: impl Into<Cow<'static, str>>, font: impl Into<Cow<'static, [u8]>>) -> Option<Self> {
         let name = name.into();

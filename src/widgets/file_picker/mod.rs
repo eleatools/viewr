@@ -7,13 +7,13 @@ pub use words::PickerWords;
 
 use super::{
     Button, Checkbox, Column, Dialog, Dropdown, Sort, Status, Table, TextInput,
-    dialog::Answer,
+    dialog::{Answer, pressed},
     marks::{file, folder},
     menu,
 };
 use crate::theme::{Overrides, Theme, theme, usable};
-use egui::{Align, Context, Key, Layout, Modifiers, Role, ScrollArea, Ui, Vec2, vec2};
-use files::{Entry, Place, later, places, read, usable_name};
+use egui::{Align, Context, Key, Layout, Role, ScrollArea, Ui, Vec2, vec2};
+use files::{Entry, Place, later, places, read, usable_name, visible};
 use std::{
     collections::BTreeSet,
     ffi::OsString,
@@ -189,6 +189,9 @@ impl FilePicker {
         Self::new(Mode::Folder)
     }
     /// Chooses where to save, starting from this name. It asks before giving the path of a file that exists.
+    ///
+    /// The name can come from outside your app, such as from a download: one with a path in it is refused, and never leads to
+    /// another folder.
     pub fn save(name: impl Into<String>) -> Self {
         Self { name: name.into(), ..Self::new(Mode::Save) }
     }
@@ -291,7 +294,7 @@ impl FilePicker {
         }
 
         if let Some(path) = &self.replacing {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let name = visible(path.file_name().unwrap_or_default());
             let mut ask = Dialog::new(&self.words.replace_title).id("viewr.file_picker.replace").status(Status::Warn);
             ask.over = self.over.clone();
             let ask = ask.text(self.words.replace_text.replace("{}", &name)).accept(&self.words.replace).danger();
@@ -566,7 +569,7 @@ impl FilePicker {
         {
             let entry = &self.entries[i];
             if self.mode == Mode::Save && !entry.folder {
-                self.name.clone_from(&entry.shown);
+                self.name = entry.name.to_string_lossy().into_owned();
             }
             self.selected = Some(entry.name.clone());
             if opened.is_some() {
@@ -618,7 +621,7 @@ impl FilePicker {
 
 /// Whether Enter was pressed, which the dialog does not see after this.
 fn entered(ui: &Ui) -> bool {
-    ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
+    pressed(ui.ctx(), Key::Enter)
 }
 
 #[cfg(test)]

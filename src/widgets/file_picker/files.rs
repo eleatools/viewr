@@ -3,7 +3,7 @@
 use super::PickerWords;
 use egui::Context;
 use std::{
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     io,
     path::{Path, PathBuf},
     sync::mpsc::{Receiver, channel},
@@ -41,8 +41,26 @@ pub(super) struct Place {
 
 /// Whether a file or a folder can have this name.
 pub(super) fn usable_name(name: &str) -> bool {
-    let forbidden = |c: char| std::path::is_separator(c) || c == '\0' || (cfg!(windows) && r#"<>:"|?*"#.contains(c));
+    let forbidden = |c: char| std::path::is_separator(c) || c.is_control() || (cfg!(windows) && r#"<>:"|?*"#.contains(c));
+    if cfg!(windows) && device(name) {
+        return false;
+    }
     !name.is_empty() && name != "." && name != ".." && !name.contains(forbidden) && !(cfg!(windows) && name.ends_with('.'))
+}
+
+/// Whether Windows takes this name for a device, with any ending. What is saved to `NUL` is lost without an error.
+pub(super) fn device(name: &str) -> bool {
+    let name = name.split('.').next().unwrap_or_default().trim_end().to_uppercase();
+    let numbered = name.strip_prefix("COM").or_else(|| name.strip_prefix("LPT"));
+    ["CON", "PRN", "AUX", "NUL"].contains(&&*name) || numbered.is_some_and(|n| n.len() == 1 && ('1'..='9').any(|c| n.starts_with(c)))
+}
+
+/// A name to show, with a mark for each character that would break the line or not be seen, so that no file passes for another.
+pub(super) fn visible(name: &OsStr) -> String {
+    let unseen = |c: char| {
+        c.is_control() || matches!(c, '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+    };
+    name.to_string_lossy().replace(unseen, "\u{FFFD}")
 }
 
 pub(super) fn read(folder: &Path) -> io::Result<Vec<Entry>> {
@@ -50,7 +68,7 @@ pub(super) fn read(folder: &Path) -> io::Result<Vec<Entry>> {
         // What a link leads to, or the link itself when that is gone.
         let about = std::fs::metadata(e.path()).or_else(|_| e.metadata()).ok();
         let name = e.file_name();
-        let shown = name.to_string_lossy().into_owned();
+        let shown = visible(&name);
         Entry {
             lower: shown.to_lowercase(),
             hidden: shown.starts_with('.') || hidden(&e),
@@ -80,7 +98,7 @@ pub(super) fn places(words: &PickerWords) -> Vec<Place> {
     let mut places = vec![];
     if let Some(home) = std::env::home_dir() {
         places.push(Place { name: words.home.clone(), path: home.clone() });
-        let named = |path: PathBuf| Some(Place { name: path.file_name()?.to_string_lossy().into_owned(), path });
+        let named = |path: PathBuf| Some(Place { name: visible(path.file_name()?), path });
         let config = std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
         // On Linux they have names in the user's language, which this file lists.
         let own = match std::fs::read_to_string(config.join("user-dirs.dirs")) {
