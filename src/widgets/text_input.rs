@@ -1,7 +1,7 @@
 //! Text to fill in.
 
 use super::{
-    form_field::wrong,
+    form_field::{describe, wrong},
     marks::{cross, eye},
     one_line,
     popup::show_tooltip,
@@ -181,6 +181,7 @@ impl<'a> TextInput<'a> {
             let edge = if error.is_some() || wrong(ui) { Some(t.palette.error) } else { r.has_focus().then_some(t.palette.accent) };
             ui.painter().set(slot, t.field(r.rect, edge));
             if let Some(error) = error {
+                describe(ui, r.id, &error, true);
                 ui.label(RichText::new(error).small().color(t.palette.error));
             }
             r

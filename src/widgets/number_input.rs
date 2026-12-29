@@ -143,6 +143,12 @@ impl<'a, N: Numeric> NumberInput<'a, N> {
                 number = number.fixed_decimals(decimals);
             }
             let mut r = inner.add(number);
+            // A screen reader says the number as it is shown, without the digits that come from how it is stored.
+            ui.ctx().accesskit_node_builder(r.id, |node| {
+                if let Some(shown) = node.value().and_then(|shown| shown.replace('−', "-").parse().ok()) {
+                    node.set_numeric_value(shown);
+                }
+            });
 
             let mut ends = Ends { rect, at: pos2(rect.right() - pad, rect.center().y) };
             if buttons {

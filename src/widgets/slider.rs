@@ -34,6 +34,9 @@ const AHEAD: f32 = 0.2;
 const LIT: f32 = 0.5;
 /// How many presses of a key go from one end to the other without steps.
 const PRESSES: f64 = 100.0;
+/// The digits that are said of a step after its first, such as the 5 of 0.25, and the most after the point that are rounded.
+const STEP_DIGITS: f64 = 2.0;
+const MOST_DIGITS: f64 = 12.0;
 
 /// The value nearest to `v` that is in the range and on a step.
 fn settle(v: f64, low: f64, high: f64, step: Option<f64>) -> f64 {
@@ -85,7 +88,7 @@ impl<'a, N: Numeric> Slider<'a, N> {
                 *value = N::from_f64(now);
                 r.mark_changed();
             }
-            r.widget_info(|| WidgetInfo::slider(ui.is_enabled(), value.to_f64(), &name));
+            r.widget_info(|| WidgetInfo::slider(ui.is_enabled(), scale.said(value.to_f64()), &name));
 
             if ui.is_rect_visible(track.rect) {
                 let part = scale.part(now);
@@ -190,7 +193,7 @@ impl<'a, N: Numeric> RangeSlider<'a, N> {
                     *value = N::from_f64(now[i]);
                     changed = true;
                 }
-                handles[i].widget_info(|| WidgetInfo::slider(ui.is_enabled(), value.to_f64(), &names[i]));
+                handles[i].widget_info(|| WidgetInfo::slider(ui.is_enabled(), scale.said(value.to_f64()), &names[i]));
             }
 
             told_by_field(ui, handles[1].id);
@@ -235,6 +238,15 @@ impl Scale {
     /// The part of the way at which a value is.
     fn part(&self, value: f64) -> f32 {
         if self.sound && value.is_finite() { ((value - self.low) / (self.high - self.low)).clamp(0.0, 1.0) as f32 } else { 0.0 }
+    }
+    /// The value as a screen reader says it, without more digits than make a difference here.
+    fn said(&self, value: f64) -> f64 {
+        if !self.sound || !value.is_finite() {
+            return value;
+        }
+        let (finest, more) = self.step.map_or(((self.high - self.low) / PRESSES, 0.0), |step| (step, STEP_DIGITS));
+        let digits = (-finest.log10()).ceil().max(0.0) + more;
+        if digits > MOST_DIGITS { value } else { egui::emath::round_to_decimals(value, digits as usize) }
     }
     /// The value after the keys that were pressed, if this has the keyboard.
     fn keyed(&self, ui: &Ui, id: Id, now: f64) -> f64 {

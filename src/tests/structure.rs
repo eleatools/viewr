@@ -316,8 +316,8 @@ fn a_pattern_is_as_wide_as_the_page_and_never_too_much() {
     }
 }
 
-/// What a screen reader is told in the frame after these: the names of everything, and that of what the keyboard is on.
-fn read_aloud(ctx: &Context, frames: Vec<Vec<Event>>, mut draw: impl FnMut(&mut Ui)) -> (Vec<String>, Option<String>) {
+/// What a screen reader is told in the frame after these.
+fn told(ctx: &Context, frames: Vec<Vec<Event>>, mut draw: impl FnMut(&mut Ui)) -> egui::accesskit::TreeUpdate {
     ctx.enable_accesskit();
     let mut update = None;
     for events in frames.into_iter().chain([vec![], vec![]]) {
@@ -326,7 +326,12 @@ fn read_aloud(ctx: &Context, frames: Vec<Vec<Event>>, mut draw: impl FnMut(&mut 
         out.textures_delta.clear();
         update = out.platform_output.accesskit_update;
     }
-    let update = update.unwrap();
+    update.unwrap()
+}
+
+/// The names of everything, and that of what the keyboard is on.
+fn read_aloud(ctx: &Context, frames: Vec<Vec<Event>>, draw: impl FnMut(&mut Ui)) -> (Vec<String>, Option<String>) {
+    let update = told(ctx, frames, draw);
     let find = |id| update.nodes.iter().find(|(other, _)| *other == id).map(|(_, node)| node);
     let focus = find(update.focus);
     let current = focus.and_then(|node| node.active_descendant()).map(|id| find(id).expect("a row that is there")).or(focus);
@@ -376,4 +381,42 @@ fn sliders_and_small_buttons_have_names() {
     }
     assert_eq!(names.iter().filter(|n| *n == "Age").count(), 2);
     assert!(!names.iter().any(|n| ["×", "+", "−"].contains(&n.as_str())));
+}
+
+#[test]
+fn a_screen_reader_is_told_what_is_wrong_in_a_field_or_its_help() {
+    let mut text = String::new();
+    let update = told(&with(Theme::default()), vec![], |ui| {
+        let wrong = Some("A name is needed");
+        FormField::new("Name").help("Help").error(wrong).show(ui, |ui| TextInput::new(&mut text).show(ui));
+        FormField::new("E-mail").help("For receipts").show(ui, |ui| TextInput::new(&mut text).show(ui));
+        FormField::new("Price").error(Some("Too low")).show(ui, |ui| RangeSlider::new(&mut 1, &mut 2, 0..=9).show(ui));
+        TextInput::new(&mut text).error(Some("Alone")).show(ui);
+    });
+    let notes = |note: &str| {
+        let found = update.nodes.iter().filter(|(_, node)| node.description() == Some(note));
+        found.map(|(_, node)| node.invalid().is_some()).collect::<Vec<_>>()
+    };
+    assert_eq!(notes("A name is needed"), [true]);
+    assert_eq!(notes("For receipts"), [false]);
+    assert_eq!(notes("Too low"), [true, true], "both handles");
+    assert_eq!(notes("Alone"), [true]);
+}
+
+#[test]
+fn a_screen_reader_says_numbers_without_the_digits_of_how_they_are_stored() {
+    let (mut part, mut step, mut low, mut high, mut weight) = (0.65_f32, 0.25_f32, 0.1_f32, 0.7_f32, -2.3_f32);
+    let (mut tiny, mut whole) = (0.000_012_f64, 7);
+    let update = told(&with(Theme::default()), vec![], |ui| {
+        Slider::new(&mut part, 0.0..=1.0).show(ui);
+        Slider::new(&mut step, 0.0..=1.0).step(0.25).show(ui);
+        RangeSlider::new(&mut low, &mut high, 0.0..=1.0).show(ui);
+        Slider::new(&mut tiny, 0.0..=0.0001).show(ui);
+        Slider::new(&mut whole, 0..=1000).show(ui);
+        NumberInput::new(&mut weight).show(ui);
+    });
+    let mut said: Vec<f64> = update.nodes.iter().filter_map(|(_, node)| node.numeric_value()).collect();
+    said.sort_by(f64::total_cmp);
+    assert_eq!(said, [-2.3, 0.000_012, 0.1, 0.25, 0.65, 0.7, 7.0]);
+    assert_eq!(part, 0.65, "the value itself is left as it is");
 }
