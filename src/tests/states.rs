@@ -158,3 +158,33 @@ fn an_empty_state_stands_in_the_middle() {
         assert!((find(&shown, text).unwrap().center().x - middle).abs() < 2.0, "{text}");
     }
 }
+
+#[test]
+fn a_copy_button_copies_and_says_so_for_a_moment() {
+    let ctx = with(Theme::default());
+    let run = |time: f64, events: Vec<Event>| {
+        let input = RawInput {
+            time: Some(time),
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(200.0, 200.0))),
+            ..Default::default()
+        };
+        let (mut at, mut done) = (Pos2::ZERO, false);
+        let mut out = ctx.run_ui(input, |ui| {
+            let id = ui.next_auto_id().with("viewr.copied");
+            at = CopyButton::new("the text").show(ui).rect.center();
+            done = ui.data(|d| d.get_temp::<f64>(id)).is_some_and(|at| time - at < 2.0);
+        });
+        out.textures_delta.clear();
+        let copied = out.platform_output.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(t) if t == "the text"));
+        (at, copied, done)
+    };
+    run(0.0, vec![]);
+    let (at, copied, done) = run(0.1, vec![]);
+    assert!(!copied && !done);
+    run(0.2, button(at, true));
+    assert!(run(0.3, button(at, false)).1, "copied");
+    let (after, copied, done) = run(1.0, vec![]);
+    assert!(!copied && done && after == at, "once, and in the same place");
+    assert!(!run(3.0, vec![]).2);
+}

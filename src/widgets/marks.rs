@@ -16,6 +16,12 @@ const TICK: [Vec2; 3] = [vec2(-5.0, 0.0), vec2(-1.5, 3.5), vec2(5.0, -4.0)];
 /// A tick in a box, in parts of the box.
 const BOXED_TICK: [Vec2; 3] = [vec2(0.25, 0.52), vec2(0.43, 0.70), vec2(0.76, 0.32)];
 
+/// Two sheets, one behind the other: the corners of the front one and the line of what shows of the other, in parts of their square.
+const SHEET: [Vec2; 2] = [vec2(0.34, 0.34), vec2(0.96, 0.96)];
+const BEHIND: [Vec2; 5] = [vec2(0.14, 0.66), vec2(0.04, 0.66), vec2(0.04, 0.04), vec2(0.66, 0.04), vec2(0.66, 0.14)];
+const SHEET_CORNER: f32 = 0.1;
+const SHEET_LINE: f32 = 0.09;
+
 /// The line in a box that is half ticked, as parts of the box.
 const HALF: f32 = 0.26;
 
@@ -57,6 +63,17 @@ pub(super) fn tick(t: &Theme, c: Pos2, color: Color32) -> Shape {
 /// The same in a box that is ticked.
 pub(super) fn boxed_tick(t: &Theme, rect: Rect, color: Color32) -> Shape {
     Shape::line(BOXED_TICK.map(|at| rect.min + at * rect.size()).to_vec(), Stroke::new(t.scaled(THICK), color))
+}
+
+/// The mark of something that copies, or a tick once it did, in this square.
+pub(super) fn copy(rect: Rect, done: bool, color: Color32) -> Shape {
+    let (at, line) = (|at: Vec2| rect.min + at * rect.size(), Stroke::new(rect.width() * SHEET_LINE, color));
+    if done {
+        return Shape::line(BOXED_TICK.map(at).to_vec(), line);
+    }
+    let front = Rect::from_min_max(at(SHEET[0]), at(SHEET[1]));
+    let front = Shape::rect_stroke(front, rect.width() * SHEET_CORNER, line, egui::StrokeKind::Middle);
+    Shape::Vec(vec![front, Shape::line(BEHIND.map(at).to_vec(), line)])
 }
 
 /// The mark in a box of which only a part is ticked.

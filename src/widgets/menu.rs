@@ -79,7 +79,7 @@ impl MenuBar {
                 bar(ui, &t, rect.shrink2(vec2(t.scaled(BAR_PAD), inset)), menus)
             });
             let (out, rect) = shown.expect("a bar that cannot be closed");
-            docked(ui.ctx(), Side::Top, rect.bottom());
+            docked(ui.ctx(), Side::Top, rect);
             return out;
         }
         self.over.section(ui, |ui, t| {

@@ -6,10 +6,10 @@
 use eframe::egui::{self, Align, Color32, Layout, Ui};
 use std::collections::BTreeSet;
 use viewr::{
-    Answer, Badge, Banner, Button, Card, Checkbox, Collapsible, Column, Density, Dialog, Dropdown, EmptyState, Field, Fonts, FormField,
-    Grid, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern, Progress, Radio, RangeSlider, Sidebar, Slider,
-    Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar, install, notify, popover,
-    show_notices, theme, theme_scope,
+    Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Density, Dialog, Dropdown, EmptyState,
+    Field, Fonts, FormField, Grid, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern, Progress, Radio,
+    RangeSlider, Sidebar, Slider, Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar, install,
+    notify, popover, show_notices, theme, theme_scope,
 };
 
 /// The dialog that a form has open.
@@ -335,6 +335,7 @@ impl Parts {
             Button::new("Favourite").icon("★").show(ui);
             let dot = Icon::paint(|painter, rect, color| _ = painter.circle_filled(rect.center(), rect.width() / 4.0, color));
             Button::new("Record").icon(dot).quiet().show(ui);
+            CopyButton::new("viewr").kind(ButtonKind::Quiet).show(ui);
         });
     }
 

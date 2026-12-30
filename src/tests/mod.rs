@@ -110,6 +110,8 @@ fn everything_more(ui: &mut Ui) {
     for pressed in [true, false] {
         Button::new("Icon").icon("★").only_icon().pressed(pressed).show(ui);
     }
+    CopyButton::new("Text").show(ui);
+    CopyButton::new("Text").label("Copy").show(ui);
     Badge::new("9").status(Status::Error).show(ui);
     Banner::new(Status::Warn, "Banner").open(&mut on).action("Action").show(ui);
     EmptyState::new("Empty").text("Text").icon("★").action("Action").show(ui);

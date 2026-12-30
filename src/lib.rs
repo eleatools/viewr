@@ -41,10 +41,10 @@ mod widgets;
 pub use egui;
 pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, TabBar, Theme, install, theme, theme_scope};
 pub use widgets::{
-    Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, Dialog, Dropdown, EmptyState, FormField, Grid,
-    GridCells, Icon, List, Menu, MenuBar, MenuItem, Notice, Notices, NumberInput, Page, Pattern, Progress, Radio, RangeSlider, Sidebar,
-    Slider, Sort, Spinner, Split, SplitPanes, Status, StatusBar, Switch, Table, TableResponse, TableRow, Tabs, TextInput, TitleBar,
-    WindowButton, notify, popover, show_notices, tooltip,
+    Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Dialog, Dropdown, EmptyState, FormField,
+    Grid, GridCells, Icon, List, Menu, MenuBar, MenuItem, Notice, Notices, NumberInput, Page, Pattern, Progress, Radio, RangeSlider,
+    Sidebar, Slider, Sort, Spinner, Split, SplitPanes, Status, StatusBar, Switch, Table, TableResponse, TableRow, Tabs, TextInput,
+    TitleBar, WindowButton, notify, popover, show_notices, tooltip,
 };
 #[cfg(feature = "file-picker")]
 pub use widgets::{FilePicker, Picked, PickerWords};

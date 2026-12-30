@@ -269,3 +269,19 @@ fn words_in_a_status_bar_line_up_with_buttons_and_it_shrinks_with_the_theme() {
     let (below, compact) = (draw(Density::Comfortable), draw(Density::Compact));
     assert!((below - compact).abs() < 1.5, "{below} {compact}: no room is left over");
 }
+
+#[test]
+fn bars_inside_a_part_of_the_window_leave_the_notices_alone() {
+    let ctx = with(Theme::default());
+    let mut bar = Rect::NOTHING;
+    let shown = window(&ctx, |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(pos2(50.0, 100.0), vec2(400.0, 300.0))), |ui| {
+            MenuBar::new().docked().show(ui, |ui| ui.label("menu"));
+            StatusBar::new().show(ui, |ui| bar = ui.label("status").rect);
+        });
+        notify(ui.ctx(), Status::Ok, "notice");
+        show_notices(ui);
+    });
+    assert!(bar.bottom() < 410.0, "{bar}");
+    assert!(find(&shown, "notice").unwrap().bottom() > 700.0, "at the edge of the window");
+}

@@ -2,6 +2,13 @@
 
 What changes for apps that use viewr, the newest version first. Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new second number (0.1 to 0.2) can need changes in your app, and a new third number does not.
 
+## Unreleased
+
+Apps made for 0.2.0 need no changes.
+
+- **Buttons:** `CopyButton` puts text on the clipboard, and shows that it did.
+- **Notices:** a bar inside a part of the window no longer moves them.
+
 ## 0.2.0 (2026-12-29)
 
 Apps made for 0.1 need no changes.

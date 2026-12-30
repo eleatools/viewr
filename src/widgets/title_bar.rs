@@ -146,7 +146,7 @@ impl TitleBar {
                 self.controls(ui, &t, id, self.buttons_rect(&t, rect));
             });
         }
-        docked(&ctx, Side::Top, rect.bottom());
+        docked(&ctx, Side::Top, rect);
 
         let filled = ctx.input(|i| i.viewport().maximized == Some(true) || i.viewport().fullscreen == Some(true));
         if !filled {

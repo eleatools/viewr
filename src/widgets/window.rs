@@ -106,7 +106,7 @@ impl StatusBar {
             })
         })
         .expect("a bar that cannot be closed");
-        docked(ui.ctx(), Side::Bottom, rect.top());
+        docked(ui.ctx(), Side::Bottom, rect);
         out.inner
     }
 }
@@ -115,8 +115,14 @@ fn bar_id(ctx: &Context, side: Side) -> Id {
     Id::unique(("viewr.docked", side, ctx.viewport_id()))
 }
 
-/// Remembers where a bar along this side of the window ends.
-pub(super) fn docked(ctx: &Context, side: Side, at: f32) {
+/// Remembers where a bar along this side of the window ends. One inside a part of the window is not along its side.
+pub(super) fn docked(ctx: &Context, side: Side, bar: Rect) {
+    let free = free(ctx);
+    let (beside, at) =
+        if side == Side::Top { (bar.top() <= free.top() + 1.0, bar.bottom()) } else { (bar.bottom() >= free.bottom() - 1.0, bar.top()) };
+    if !beside {
+        return;
+    }
     let (id, bar) = (bar_id(ctx, side), (ctx.cumulative_frame_nr(), at));
     ctx.data_mut(|d| d.insert_temp(id, bar));
 }

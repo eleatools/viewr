@@ -63,7 +63,7 @@ Whatever a section or component does not name keeps following the app, so your u
 [![Forms, progress, messages, lists, tables and sections, in the Soft style and the Mono light palette](assets/screenshots/components.png)](assets/screenshots/components.png)
 
 - **Forms:** `TextInput` `NumberInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `RangeSlider`, each with a name, help and errors around it in a `FormField`
-- **Actions:** `Button`, also with an icon, pressed or busy, `Menu` `MenuBar`, and `Menu::context` for a menu on the secondary button
+- **Actions:** `Button`, also with an icon, pressed or busy, `CopyButton` `Menu` `MenuBar`, and `Menu::context` for a menu on the secondary button
 - **Choosing and showing:** `List` `Tabs` `Table` `Card` `Grid` `Badge` `EmptyState`
 - **Waiting and messages:** `Progress` as a bar or a ring, `Spinner` `Banner` `Dialog`, and short notices with `notify`, or with `Notice` for one that can be undone
 - **Structure:** `Collapsible` `Split`, a `popover`, and a `tooltip` on anything
