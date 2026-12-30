@@ -4,6 +4,8 @@
 
 viewr (pronounced "viewer") is a set of ready-made components for [egui](https://github.com/emilk/egui), the Rust GUI library: forms, tables, menus, dialogs and window parts, in five styles you can mix in one app.
 
+**[Try every component in your browser](https://eleatools.github.io/viewr/)**: change its options and its theme, and copy the code.
+
 | | |
 |---|---|
 | [![A project window with a form and a table, in the Soft style and the Teal dark palette](assets/screenshots/soft.png)](assets/screenshots/soft.png) | [![The same window in the Plain style and the Mono light palette](assets/screenshots/plain.png)](assets/screenshots/plain.png) |
@@ -74,7 +76,7 @@ viewr brings no icons: an `Icon` is a character, an image or a drawing of yours.
 
 egui's own widgets take the theme's colours, corners, spacing and fonts.
 
-## Try it
+## Examples
 
     cargo run --example gallery
 

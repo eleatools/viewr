@@ -1,0 +1,32 @@
+[package]
+name = "viewr-site"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.96"
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
+description = "The components of viewr, to try in a browser"
+publish = false
+
+[dependencies]
+# For the pictures of what a browser cannot show.
+image = { version = "0.25", default-features = false, features = ["png"] }
+viewr = { path = ".." }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eframe = "0.38"
+
+# WebGL alone, which every browser has, makes a smaller download.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "Element", "HtmlCanvasElement", "Location", "Window"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

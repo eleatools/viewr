@@ -15,6 +15,8 @@
 //! # }
 //! ```
 //!
+//! Each can be tried [in a browser](https://eleatools.github.io/viewr/), with its options and the code to copy.
+//!
 //! # Themes
 //!
 //! A [`Theme`] is a [`Style`] (shapes, spacing, how each component is drawn), a [`Palette`] (colours), a [`Density`]

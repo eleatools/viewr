@@ -1,0 +1,255 @@
+use super::{Demo, Length, Own, field, text};
+use crate::code::{Chain, function, with};
+use viewr::{Badge, Button, Card, Dropdown, EmptyState, List, Status, Switch, Tabs, egui::Ui, notify};
+
+pub struct BadgeDemo {
+    label: String,
+    status: Option<Status>,
+    tooltip: String,
+    own: Own,
+}
+
+impl Default for BadgeDemo {
+    fn default() -> Self {
+        Self { label: "Paid".into(), status: Some(Status::Ok), tooltip: String::new(), own: Own::default() }
+    }
+}
+
+impl Demo for BadgeDemo {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let mut badge = Badge::new(self.label.clone());
+        let mut code = Chain::new(format!("Badge::new({:?})", self.label));
+        let status = self.status.unwrap_or(Status::Info);
+        with!(badge, code;
+            self.status.is_some() => status(status => format!("Status::{status:?}"));
+            !self.tooltip.is_empty() => tooltip(self.tooltip.clone());
+        );
+        own!(badge, code, self.own);
+        badge.show(ui);
+        function("", "draw", &["ui: &mut egui::Ui"], &code.drawn(4, "badge", false))
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        text(ui, "Text", &mut self.label);
+        let statuses = [None, Some(Status::Info), Some(Status::Ok), Some(Status::Warn), Some(Status::Error)];
+        let name = |status: &Option<Status>| status.map_or("None".into(), |s| format!("{s:?}"));
+        field(ui, "Status", |ui| Dropdown::new(&mut self.status, &statuses, name).show(ui));
+        text(ui, "Tooltip", &mut self.tooltip);
+        self.own.options(ui);
+    }
+}
+
+pub struct CardDemo {
+    title: String,
+    own: Own,
+}
+
+impl Default for CardDemo {
+    fn default() -> Self {
+        Self { title: "Account".into(), own: Own::default() }
+    }
+}
+
+impl Demo for CardDemo {
+    fn on_page(&self) -> bool {
+        true
+    }
+
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let mut card = Card::new(self.title.clone());
+        let mut code = Chain::new(format!("Card::new({:?})", self.title));
+        own!(card, code, self.own);
+        card.show(ui, |ui| {
+            ui.label("Ada Lovelace");
+            Button::new("Sign out").show(ui);
+        });
+        let mut body = code.head(4, "", "card", ".show(ui, |ui| {");
+        body += "        ui.label(\"Ada Lovelace\");\n        Button::new(\"Sign out\").show(ui);\n    });\n";
+        function("", "draw", &["ui: &mut egui::Ui"], &body)
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        text(ui, "Title", &mut self.title);
+        self.own.options(ui);
+    }
+}
+
+pub struct EmptyStateDemo {
+    title: String,
+    text: String,
+    icon: bool,
+    action: String,
+    own: Own,
+}
+
+impl Default for EmptyStateDemo {
+    fn default() -> Self {
+        Self {
+            title: "No projects yet".into(),
+            text: "They appear here once you make one".into(),
+            icon: true,
+            action: "New project".into(),
+            own: Own::default(),
+        }
+    }
+}
+
+impl Demo for EmptyStateDemo {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let mut empty = EmptyState::new(self.title.clone());
+        let mut code = Chain::new(format!("EmptyState::new({:?})", self.title));
+        with!(empty, code;
+            !self.text.is_empty() => text(self.text.clone());
+            self.icon => icon("★");
+            !self.action.is_empty() => action(self.action.clone());
+        );
+        own!(empty, code, self.own);
+        if empty.show(ui) {
+            notify(ui.ctx(), Status::Info, format!("{} was clicked", self.action));
+        }
+        let body = if self.action.is_empty() {
+            code.drawn(4, "empty", false)
+        } else {
+            code.head(4, "if ", "empty", ".show(ui) {") + "        // What the button does.\n    }\n"
+        };
+        function("", "draw", &["ui: &mut egui::Ui"], &body)
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        text(ui, "Title", &mut self.title);
+        text(ui, "Text", &mut self.text);
+        Switch::new(&mut self.icon, "Icon").show(ui);
+        text(ui, "Button", &mut self.action);
+        self.own.options(ui);
+    }
+}
+
+const FOLDERS: [&str; 4] = ["Inbox", "Drafts", "Sent", "Archive"];
+
+pub struct ListDemo {
+    folder: &'static str,
+    icon: bool,
+    badge: bool,
+    disabled: bool,
+    width: Length,
+    own: Own,
+}
+
+impl Default for ListDemo {
+    fn default() -> Self {
+        let width = Length { on: true, points: 220.0 };
+        Self { folder: "Inbox", icon: true, badge: true, disabled: false, width, own: Own::default() }
+    }
+}
+
+impl Demo for ListDemo {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let mut list = List::new(&mut self.folder, &FOLDERS, |f| f.to_string());
+        let mut code = Chain::new("List::new(folder, &folders, |f| f.to_string())");
+        with!(list, code;
+            self.icon => icon(|_| "★" => "|_| \"★\"");
+            self.badge => badge(|f| (*f == "Inbox").then(|| Badge::new("3")) => "|f| (*f == \"Inbox\").then(|| Badge::new(\"3\"))");
+            self.width.on => width(self.width.points);
+        );
+        own!(list, code, self.own);
+        ui.add_enabled(!self.disabled, list);
+        let body = format!("    let folders = {FOLDERS:?};\n{}", code.drawn(4, "list", self.disabled));
+        function("", "draw", &["ui: &mut egui::Ui", "folder: &mut &'static str"], &body)
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        Switch::new(&mut self.icon, "Icons").show(ui);
+        Switch::new(&mut self.badge, "Badge on the first").show(ui);
+        Switch::new(&mut self.disabled, "Disabled").show(ui);
+        self.width.option(ui, "Its own width", 120.0..=400.0);
+        self.own.options(ui);
+    }
+}
+
+pub struct TabsDemo {
+    page: &'static str,
+    disabled: bool,
+    own: Own,
+}
+
+impl Default for TabsDemo {
+    fn default() -> Self {
+        Self { page: "General", disabled: false, own: Own::default() }
+    }
+}
+
+impl Demo for TabsDemo {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let mut tabs = Tabs::new(&mut self.page, &["General", "Account", "Billing"], |p| p.to_string());
+        let mut code = Chain::new("Tabs::new(page, &pages, |p| p.to_string())");
+        own!(tabs, code, self.own);
+        ui.add_enabled(!self.disabled, tabs);
+        ui.label(match self.page {
+            "General" => "What holds for the whole app",
+            "Account" => "Who you are",
+            _ => "What you pay",
+        });
+        let mut body = String::from("    let pages = [\"General\", \"Account\", \"Billing\"];\n");
+        body += &code.drawn(4, "tabs", self.disabled);
+        body += "    ui.label(match *page {\n        \"General\" => \"What holds for the whole app\",\n";
+        body += "        \"Account\" => \"Who you are\",\n        _ => \"What you pay\",\n    });\n";
+        function("", "draw", &["ui: &mut egui::Ui", "page: &mut &'static str"], &body)
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        Switch::new(&mut self.disabled, "Disabled").show(ui);
+        self.own.options(ui);
+    }
+}
+
+#[cfg(test)]
+mod all {
+    use super::{super::*, *};
+
+    impl BadgeDemo {
+        pub fn all() -> Vec<Self> {
+            let make = |on: &dyn Fn(u32) -> bool| Self {
+                status: on(0).then_some(Status::Warn),
+                tooltip: some(on(1), "Since Monday"),
+                own: Own::some(on(2)),
+                ..Self::default()
+            };
+            each(3, make)
+        }
+    }
+    impl CardDemo {
+        pub fn all() -> Vec<Self> {
+            each(1, |on| Self { own: Own::some(on(0)), ..Self::default() })
+        }
+    }
+    impl EmptyStateDemo {
+        pub fn all() -> Vec<Self> {
+            let make = |on: &dyn Fn(u32) -> bool| Self {
+                text: some(on(0), "Make one"),
+                icon: on(1),
+                action: some(on(2), "New"),
+                own: Own::some(on(3)),
+                ..Self::default()
+            };
+            each(4, make)
+        }
+    }
+    impl ListDemo {
+        pub fn all() -> Vec<Self> {
+            let make = |on: &dyn Fn(u32) -> bool| Self {
+                icon: on(0),
+                badge: on(1),
+                disabled: on(2),
+                width: Length { on: on(3), points: 220.0 },
+                own: Own::some(on(4)),
+                ..Self::default()
+            };
+            each(5, make)
+        }
+    }
+    impl TabsDemo {
+        pub fn all() -> Vec<Self> {
+            each(2, |on| Self { disabled: on(0), own: Own::some(on(1)), ..Self::default() })
+        }
+    }
+}

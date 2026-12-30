@@ -1,0 +1,247 @@
+use super::{Demo, Own, constant, field};
+use crate::code::{Chain, function, with};
+use viewr::{
+    Badge, Button, Card, Checkbox, Density, Dropdown, Fonts, FormField, Palette, Progress, Radio, Slider, Status, Style, Switch, Tabs,
+    TextInput, Theme,
+    egui::{Color32, Ui},
+    notify, theme_scope,
+};
+
+/// The theme of the whole page, which is a page of its own too.
+#[derive(Clone)]
+pub struct Look {
+    pub style: Style,
+    pub palette: Palette,
+    pub compact: bool,
+    accent: Option<Color32>,
+    corner: Option<f32>,
+    fonts: Fonts,
+    text_size: f32,
+    sample: Sample,
+}
+
+/// What stands beside the options to show the theme.
+#[derive(Clone)]
+struct Sample {
+    tab: &'static str,
+    name: String,
+    every: &'static str,
+    summary: bool,
+    active: bool,
+    amount: f32,
+    link: bool,
+    may: &'static str,
+    invite: String,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        let Theme { style, palette, fonts, text_size, .. } = Theme::default();
+        let sample = Sample {
+            tab: "General",
+            name: "Atlas".into(),
+            every: "Every day",
+            summary: true,
+            active: true,
+            amount: 0.6,
+            link: true,
+            may: "Can view",
+            invite: String::new(),
+        };
+        Self { style, palette, compact: false, accent: None, corner: None, fonts, text_size, sample }
+    }
+}
+
+impl Look {
+    pub fn theme(&self) -> Theme {
+        self.build().0
+    }
+
+    fn build(&self) -> (Theme, Chain) {
+        let style = self.style.clone().with(|s| s.corner = self.corner.unwrap_or(s.corner));
+        let mut shape = constant("Style", &self.style.name);
+        if let Some(corner) = self.corner {
+            shape += &format!(".with(|s| s.corner = {corner:?})");
+        }
+        let start = format!("Theme::new({shape}, {})", constant("Palette", &self.palette.name));
+        let (mut theme, mut code) = (Theme::new(style, self.palette.clone()), Chain::new(start));
+        let accent = self.accent.unwrap_or(self.palette.accent);
+        let accent_code = format!("Color32::from_rgb({}, {}, {})", accent.r(), accent.g(), accent.b());
+        let fonts = if self.fonts == Fonts::EGUI { "Fonts::EGUI" } else { "Fonts::atkinson()" };
+        let usual = Theme::default();
+        with!(theme, code;
+            self.accent.is_some() => accent(accent => accent_code);
+            self.compact => density(Density::Compact => "Density::Compact");
+            self.fonts != usual.fonts => fonts(self.fonts.clone() => fonts);
+            self.text_size != usual.text_size => text_size(self.text_size);
+        );
+        (theme, code)
+    }
+}
+
+impl Demo for Look {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        self.sample.show(ui);
+        let (_, code) = self.build();
+        let body = code.statement(4, "let theme = ", "", ";");
+        let body = format!("    // Once, at start, and again whenever it changes.\n{body}    viewr::install(ctx, theme);\n");
+        function("", "set_theme", &["ctx: &egui::Context"], &body)
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        field(ui, "Style", |ui| Dropdown::new(&mut self.style, &Style::ALL, |s| s.name.to_string()).show(ui));
+        field(ui, "Palette", |ui| Dropdown::new(&mut self.palette, &Palette::ALL, |p| p.name.to_string()).show(ui));
+        ui.horizontal(|ui| {
+            let mut own = self.accent.is_some();
+            if Switch::new(&mut own, "Its own accent").show(ui).changed() {
+                self.accent = own.then_some(self.palette.accent);
+            }
+            if let Some(accent) = &mut self.accent {
+                let mut rgb = [accent.r(), accent.g(), accent.b()];
+                if ui.color_edit_button_srgb(&mut rgb).changed() {
+                    *accent = Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
+                }
+            }
+        });
+        let mut own = self.corner.is_some();
+        if Switch::new(&mut own, "Its own corners").show(ui).changed() {
+            self.corner = own.then_some(self.style.corner);
+        }
+        if let Some(corner) = &mut self.corner {
+            Slider::new(corner, 0.0..=20.0).step(1.0).show(ui);
+        }
+        Switch::new(&mut self.compact, "Compact").show(ui);
+        let fonts = [Fonts::plex(), Fonts::atkinson(), Fonts::EGUI];
+        field(ui, "Fonts", |ui| Dropdown::new(&mut self.fonts, &fonts, |f| f.name.to_string()).show(ui));
+        field(ui, "Text size", |ui| Slider::new(&mut self.text_size, 11.0..=18.0).step(0.5).show(ui));
+    }
+}
+
+impl Sample {
+    fn show(&mut self, ui: &mut Ui) {
+        Tabs::new(&mut self.tab, &["General", "Sharing"], |s| s.to_string()).show(ui);
+        if self.tab == "General" { self.general(ui) } else { self.sharing(ui) }
+    }
+
+    fn sharing(&mut self, ui: &mut Ui) {
+        Switch::new(&mut self.link, "Anyone with the link").show(ui);
+        ui.add_enabled_ui(self.link, |ui| {
+            for may in ["Can view", "Can comment", "Can edit"] {
+                Radio::new(&mut self.may, may, may).show(ui);
+            }
+        });
+        FormField::new("Invite").show(ui, |ui| TextInput::new(&mut self.invite).hint("E-mail address").show(ui));
+        if ui.add_enabled(!self.invite.is_empty(), Button::new("Send").primary()).clicked() {
+            notify(ui.ctx(), Status::Ok, format!("{} is invited", self.invite));
+            self.invite.clear();
+        }
+    }
+
+    fn general(&mut self, ui: &mut Ui) {
+        FormField::new("Project").show(ui, |ui| TextInput::new(&mut self.name).hint("Name").show(ui));
+        let often = ["Every day", "Every week", "Never"];
+        FormField::new("Backup").show(ui, |ui| Dropdown::new(&mut self.every, &often, |s| s.to_string()).show(ui));
+        Checkbox::new(&mut self.summary, "Send a summary").show(ui);
+        Switch::new(&mut self.active, "Active").show(ui);
+        Slider::new(&mut self.amount, 0.0..=1.0).show(ui);
+        Progress::new(self.amount).show(ui);
+        ui.horizontal_wrapped(|ui| {
+            for (status, text) in [(Status::Info, "New"), (Status::Ok, "Paid"), (Status::Warn, "Late"), (Status::Error, "Failed")] {
+                Badge::new(text).status(status).show(ui);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            Button::new("Save").primary().show(ui);
+            Button::new("Preview").show(ui);
+            Button::new("Skip").quiet().show(ui);
+            Button::new("Delete").danger().show(ui);
+        });
+    }
+}
+
+/// A section with a theme of its own.
+pub struct SectionDemo {
+    own: Own,
+    palette: Option<Palette>,
+    compact: bool,
+    sample: String,
+}
+
+impl Default for SectionDemo {
+    fn default() -> Self {
+        Self { own: Own::default(), palette: Some(Palette::TEAL_DARK), compact: false, sample: String::new() }
+    }
+}
+
+impl Demo for SectionDemo {
+    fn on_page(&self) -> bool {
+        true
+    }
+
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let mut code = Chain::new("t");
+        let change = |mut t: Theme| {
+            let palette = self.palette.clone().unwrap_or(Palette::MONO_DARK);
+            with!(t, code;
+                self.palette.is_some() => palette(palette.clone() => constant("Palette", &palette.name));
+                self.compact => density(Density::Compact => "Density::Compact");
+            );
+            own!(t, code, self.own);
+            t
+        };
+        theme_scope(ui, change, |ui| {
+            Card::new("Section").show(ui, |ui| {
+                TextInput::new(&mut self.sample).hint("Name").show(ui);
+                Button::new("Save").primary().show(ui);
+            });
+        });
+        let mut body = code.statement(4, "let change = |t: Theme| ", "", ";") + "    viewr::theme_scope(ui, change, |ui| {\n";
+        body += "        Card::new(\"Section\").show(ui, |ui| {\n            TextInput::new(name).hint(\"Name\").show(ui);\n";
+        body += "            Button::new(\"Save\").primary().show(ui);\n        });\n    });\n";
+        function("", "draw", &["ui: &mut egui::Ui", "name: &mut String"], &body)
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        let palettes: Vec<Option<Palette>> = [None].into_iter().chain(Palette::ALL.map(Some)).collect();
+        let name = |palette: &Option<Palette>| palette.as_ref().map_or("Like the app".into(), |p| p.name.to_string());
+        field(ui, "Its own palette", |ui| Dropdown::new(&mut self.palette, &palettes, name).show(ui));
+        self.own.options(ui);
+        Switch::new(&mut self.compact, "Compact").show(ui);
+    }
+}
+
+#[cfg(test)]
+impl SectionDemo {
+    pub fn all() -> Vec<Self> {
+        super::each(3, |on| Self {
+            own: Own::some(on(0)),
+            palette: on(1).then_some(Palette::TEAL_LIGHT),
+            compact: on(2),
+            ..Self::default()
+        })
+    }
+}
+
+#[cfg(test)]
+impl Look {
+    pub fn all() -> Vec<Self> {
+        let mut all = vec![];
+        for (i, style) in Style::ALL.into_iter().enumerate() {
+            for (j, palette) in Palette::ALL.into_iter().enumerate() {
+                let bits = i * Palette::ALL.len() + j;
+                let on = |bit: usize| bits >> bit & 1 == 1;
+                all.push(Self {
+                    style: style.clone(),
+                    palette,
+                    compact: on(0),
+                    accent: on(1).then_some(Color32::from_rgb(1, 2, 3)),
+                    corner: on(2).then_some(7.0),
+                    fonts: [Fonts::plex(), Fonts::atkinson(), Fonts::EGUI][bits % 3].clone(),
+                    text_size: if on(3) { 15.0 } else { Theme::default().text_size },
+                    ..Self::default()
+                });
+            }
+        }
+        all
+    }
+}

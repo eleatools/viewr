@@ -8,6 +8,7 @@ Apps made for 0.2.0 need no changes.
 
 - **Buttons:** `CopyButton` puts text on the clipboard, and shows that it did.
 - **Notices:** a bar inside a part of the window no longer moves them.
+- **Site:** [every component to try in a browser](https://eleatools.github.io/viewr/), with its options and the code to copy.
 
 ## 0.2.0 (2026-12-29)
 
