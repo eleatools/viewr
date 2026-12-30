@@ -104,13 +104,13 @@ impl Intro {
         });
         let [new, dependencies] = commands();
         Grid::new().min_width(CARD).show(ui, |grid| {
-            grid.cell(|ui| code_card(ui, "1. Make an app", &new));
+            grid.cell(|ui| code_card(ui, "Make an app", &new));
             grid.cell(|ui| code_card(ui, "Or add these to yours, in Cargo.toml", &dependencies));
         });
         ui.weak("eframe opens the window, and egui comes with it. viewr needs no other crates.");
         ui.add_space(t.gap());
-        code_card(ui, "2. The whole of the smallest app, in src/main.rs", &hello());
-        ui.weak("3. Start it with cargo run. Then take what you need from the components on the left.");
+        code_card(ui, "The smallest app, in src/main.rs", &hello());
+        ui.label("Start it with cargo run, then take what you need from the components on the left.");
     }
 
     /// What the smallest app draws.
