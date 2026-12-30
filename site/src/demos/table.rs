@@ -1,7 +1,7 @@
 use super::{Demo, Length, Own, field, text};
 use crate::code::{Chain, function, with};
 use std::collections::BTreeSet;
-use viewr::{Column, Dropdown, Sort, Status, Switch, Table, egui::Ui, notify};
+use viewr::{Button, Column, Dropdown, Sort, Status, Switch, Table, egui::Ui, notify};
 
 #[derive(Clone)]
 struct File {
@@ -30,6 +30,8 @@ pub struct TableDemo {
     several: BTreeSet<usize>,
     switches: bool,
     height: Length,
+    reveals: bool,
+    found: Option<usize>,
     empty: String,
     own: Own,
 }
@@ -58,6 +60,8 @@ impl Default for TableDemo {
             several: [1, 2].into(),
             switches: true,
             height: Length { on: true, points: 260.0 },
+            reveals: false,
+            found: None,
             empty: "No files".into(),
             own: Own::default(),
         }
@@ -77,6 +81,7 @@ impl Demo for TableDemo {
             self.select == Select::One => select(&mut self.one => "selected");
             self.select == Select::Several => select_many(&mut self.several => "selected");
             self.height.on => height(self.height.points);
+            self.reveals => reveal(self.found.take() => "found.take()");
             !self.empty.is_empty() => empty(self.empty.clone());
         );
         own!(table, code, self.own);
@@ -129,6 +134,10 @@ impl Demo for TableDemo {
         Switch::new(&mut self.sorts, "Sorts by its headings").show(ui);
         Switch::new(&mut self.switches, "Column with switches").show(ui);
         self.height.option(ui, "Limited height", 120.0..=500.0);
+        Switch::new(&mut self.reveals, "Scrolls to a row").show(ui);
+        if self.reveals && Button::new("Show the last row").show(ui).clicked() {
+            self.found = self.files.len().checked_sub(1);
+        }
         text(ui, "Text without rows", &mut self.empty);
         self.own.options(ui);
     }
@@ -184,6 +193,9 @@ impl TableDemo {
             Select::One => parameters.push("selected: &mut Option<usize>"),
             Select::Several => parameters.push("selected: &mut BTreeSet<usize>"),
         }
+        if self.reveals {
+            parameters.push("found: &mut Option<usize>");
+        }
         let code = function(&items, "draw", &parameters, &body);
         if self.select == Select::Several { format!("use std::collections::BTreeSet;\n{code}") } else { code }
     }
@@ -193,7 +205,7 @@ impl TableDemo {
         let mut all = vec![];
         for select in [Select::None, Select::One, Select::Several] {
             for own in Own::all() {
-                for bits in 0..16 {
+                for bits in 0..32 {
                     let on = |bit: u32| bits >> bit & 1 == 1;
                     all.push(Self {
                         select,
@@ -201,6 +213,7 @@ impl TableDemo {
                         sorts: on(0),
                         switches: on(1),
                         height: Length { on: on(2), points: 260.0 },
+                        reveals: on(4),
                         empty: if on(3) { "No files".into() } else { String::new() },
                         ..Self::default()
                     });

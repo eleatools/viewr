@@ -245,3 +245,62 @@ fn a_table_low_on_a_page_that_scrolls_has_the_height_it_needs() {
     }
     assert_eq!(heights, [6.0 * 36.0, 300.0, 3.0 * 36.0]);
 }
+
+/// Draws a table that is asked to show a row in the first frame only, and returns the rows that are seen once it has.
+fn revealed(row: usize, count: usize, selects: bool) -> Vec<usize> {
+    let (ctx, columns, mut drawn) = (with(Theme::default()), [Column::new("Number")], vec![]);
+    let (mut ask, mut selected) = (Some(row), None);
+    for i in 0..120 {
+        frame(&ctx, vec![], |ui| {
+            drawn.clear();
+            let mut table = Table::new(&columns).height(300.0);
+            if selects {
+                table = table.select(&mut selected);
+            }
+            // Not at once, as a table is seldom new when something is found in it.
+            table = table.reveal(if i == 2 { ask.take() } else { None });
+            let _ = table.show(ui, count, |row| {
+                drawn.push(row.index());
+                row.text(row.index().to_string());
+            });
+        });
+    }
+    assert_eq!(selected, None, "showing a row does not select it");
+    drawn
+}
+
+#[test]
+fn a_table_scrolls_to_a_row_that_is_asked_for_and_no_further() {
+    for selects in [false, true] {
+        // The row after it may start right at the edge, where nothing of it shows.
+        let seen = revealed(700, 1000, selects);
+        assert!(seen.iter().rev().take(2).any(|row| *row == 700), "from above, it is the last that is seen: {seen:?}");
+        assert_eq!(revealed(999, 1000, selects).last(), Some(&999));
+        assert_eq!(revealed(2, 1000, selects).first(), Some(&0), "it was seen already");
+        assert_eq!(revealed(1000, 1000, selects).first(), Some(&0), "there is no such row");
+        assert_eq!(revealed(3, 0, selects), []);
+    }
+    let _ = Table::new(&[]).reveal(3);
+}
+
+#[test]
+fn a_program_can_add_keys_to_a_table() {
+    let mut t = Numbers::new(5);
+    let id = t.run(vec![]).0.id.expect("its rows can be selected");
+    t.ctx.memory_mut(|m| m.request_focus(id));
+    t.run(vec![]);
+    let mut pressed = 0;
+    for events in [vec![], key(Key::ArrowRight), key(Key::ArrowDown), key(Key::ArrowRight)] {
+        t.run(events);
+        assert!(t.ctx.memory(|m| m.has_focus(id)), "the keyboard stays");
+        t.ctx.memory_mut(|m| {
+            m.set_focus_lock_filter(id, EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() })
+        });
+        pressed += t.ctx.input_mut(|i| i.count_and_consume_key(Modifiers::NONE, Key::ArrowRight));
+    }
+    assert_eq!((pressed, t.selected), (2, Some(0)), "its own keys go on working");
+
+    let mut id = Some(id);
+    frame(&t.ctx, vec![], |ui| id = Table::new(&[]).show(ui, 3, |_| ()).id);
+    assert_eq!(id, None, "there is nothing for the keyboard to do");
+}

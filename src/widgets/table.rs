@@ -88,6 +88,9 @@ pub struct TableResponse {
     pub selected: bool,
     /// The row that was double-clicked, or the one the keyboard was on when Enter was pressed.
     pub opened: Option<usize>,
+    /// What has the keyboard while the user is among the rows, when they can be selected. With it your program can put the keyboard
+    /// there, or add keys of its own.
+    pub id: Option<Id>,
 }
 
 /// Rows and columns, under headings that stay in place. The rows stay in your program, which draws the ones that can be seen, so
@@ -127,6 +130,7 @@ pub struct Table<'a> {
     sort: Option<&'a mut Option<Sort>>,
     select: Select<'a>,
     height: Option<f32>,
+    reveal: Option<usize>,
     empty: String,
     over: Overrides,
 }
@@ -136,7 +140,16 @@ component!(container ['a] Table<'a>);
 impl<'a> Table<'a> {
     /// A table with these columns.
     pub fn new(columns: &'a [Column]) -> Self {
-        Self { columns, id: None, sort: None, select: Select::None, height: None, empty: String::new(), over: Overrides::default() }
+        Self {
+            columns,
+            id: None,
+            sort: None,
+            select: Select::None,
+            height: None,
+            reveal: None,
+            empty: String::new(),
+            over: Overrides::default(),
+        }
     }
     /// Keeps the widths of the columns and how far it is scrolled under this name, wherever the table is drawn. Without it they go by
     /// its place among the other components, and start afresh when something before it comes or goes.
@@ -164,6 +177,18 @@ impl<'a> Table<'a> {
     /// is, or that of all its rows inside something that scrolls already.
     pub fn height(mut self, height: f32) -> Self {
         self.height = usable(height);
+        self
+    }
+    /// Scrolls to this row, only as far as it takes to see all of it. Ask for it once, such as when something was found, as the user
+    /// cannot scroll away while it is asked for:
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui, columns: &[viewr::Column], names: &[String], found: &mut Option<usize>) {
+    /// viewr::Table::new(columns).reveal(found.take()).show(ui, names.len(), |row| row.text(&names[row.index()]));
+    /// # }
+    /// ```
+    pub fn reveal(mut self, row: impl Into<Option<usize>>) -> Self {
+        self.reveal = row.into();
         self
     }
     /// What to say when there are no rows.
@@ -218,6 +243,13 @@ impl<'a> Table<'a> {
             let y = |i: usize| (f64::from(top) + (i as f64 * f64::from(step) - above)).round() as f32;
             let seen = ui.clip_rect();
             let at = |y: f32| ((f64::from(y - top) + above) / f64::from(step)).max(0.0) as usize;
+            // Only up or down: what is seen from left to right stays.
+            let reveal = |ui: &Ui, i: usize| {
+                ui.scroll_to_rect(Rect::from_x_y_ranges(seen.left()..=seen.left(), y(i)..=y(i) + step), None);
+            };
+            if let Some(row) = self.reveal.filter(|row| *row < count) {
+                reveal(ui, row);
+            }
 
             let mut focus = None;
             // The keyboard is on this row, and a selection of several goes from the other to it.
@@ -226,6 +258,7 @@ impl<'a> Table<'a> {
             if !matches!(self.select, Select::None) {
                 let keys = ui.interact(seen, id.with("keys"), Sense::focusable_noninteractive());
                 keys.widget_info(|| WidgetInfo::new(Role::Table));
+                out.id = Some(keys.id);
                 if keys.has_focus() {
                     keep_arrows(ui, keys.id);
                     let (page, now) = ((seen.height() / step) as usize, range.map(|r| r.at));
@@ -241,9 +274,7 @@ impl<'a> Table<'a> {
                     }
                     if let Some(to) = to {
                         out.selected |= self.select.pick(to, &mut range, extends, false);
-                        // Only up or down: what is seen from left to right stays.
-                        let rect = Rect::from_x_y_ranges(seen.left()..=seen.left(), y(to)..=y(to) + step);
-                        ui.scroll_to_rect(rect, None);
+                        reveal(ui, to);
                     }
                 }
                 focus = Some(keys);

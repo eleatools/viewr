@@ -2,6 +2,13 @@
 
 What changes for apps that use viewr, the newest version first. Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new second number (0.1 to 0.2) can need changes in your app, and a new third number does not.
 
+## Unreleased
+
+Apps made for 0.2 need no changes.
+
+- **Tables:** `reveal` scrolls to a row, such as one that was found, and the `id` in the response lets your app add keys of its own.
+- **Components of your own:** `Theme::surface` draws a body with the corners of the style, and `Status::color` gives the colour of a status.
+
 ## 0.2.1 (2026-12-30)
 
 Apps made for 0.2.0 need no changes.

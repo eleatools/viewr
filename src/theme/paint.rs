@@ -123,8 +123,18 @@ impl Theme {
         .into();
     }
 
-    /// The body of something, with the style's kind of corners.
-    pub(crate) fn surface(&self, rect: Rect, corner: f32, fill: Color32, edge: Stroke) -> Shape {
+    /// The body of something with the corners of the style, to draw components of your own with: cut where the style cuts them, and
+    /// otherwise as round as `corner`, such as that of the [`style`](Self::style). `edge` is the line around it, inside `rect`.
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui) {
+    /// let t = viewr::theme(ui);
+    /// let (rect, _) = ui.allocate_exact_size(egui::vec2(80.0, t.control_height()), egui::Sense::hover());
+    /// let edge = egui::Stroke::new(t.style.border, t.palette.line);
+    /// ui.painter().add(t.surface(rect, t.style.corner, t.palette.raised, edge));
+    /// # }
+    /// ```
+    pub fn surface(&self, rect: Rect, corner: f32, fill: Color32, edge: Stroke) -> Shape {
         let cut = self.style.cut.min(rect.height() / CUT).min(rect.width() / CUT);
         if cut > 0.0 {
             let r = rect.shrink(edge.width / 2.0);
