@@ -590,7 +590,8 @@ impl TableRow<'_> {
         self.index
     }
 
-    /// Fills a cell with text on one line. What does not fit ends in an ellipsis.
+    /// Fills a cell with text on one line. What does not fit ends in an ellipsis, and characters that would not be seen are
+    /// [marked](crate::visible_text).
     pub fn text(&mut self, text: impl Into<String>) {
         let (rect, right) = self.advance();
         let text = text.into();

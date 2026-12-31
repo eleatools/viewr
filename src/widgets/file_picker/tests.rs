@@ -296,8 +296,8 @@ fn no_window_is_too_small_for_it() {
 #[test]
 fn a_name_cannot_pass_for_something_else() {
     let shown = |name: &str| visible(name.as_ref());
-    assert_eq!(shown("a\nPress Replace"), "a\u{FFFD}Press Replace");
-    assert_eq!(shown("photo\u{202E}gnp.exe"), "photo\u{FFFD}gnp.exe");
+    assert_eq!(shown("a\nPress Replace"), "a·Press Replace");
+    assert_eq!(shown("photo\u{202E}gnp.exe"), "photo·gnp.exe");
     assert_eq!(shown("été 数 می\u{200C}خواهم.txt"), "été 数 می\u{200C}خواهم.txt", "what words are written with stays");
     for name in ["", ".", "..", "../up", "/etc/passwd", "a\nb", "a\0b"] {
         assert!(!usable_name(name), "{name:?}");

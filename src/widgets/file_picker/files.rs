@@ -1,6 +1,7 @@
 //! What there is on the computer.
 
 use super::PickerWords;
+use crate::visible_text;
 use egui::Context;
 use std::{
     ffi::{OsStr, OsString},
@@ -55,12 +56,9 @@ pub(super) fn device(name: &str) -> bool {
     ["CON", "PRN", "AUX", "NUL"].contains(&&*name) || numbered.is_some_and(|n| n.len() == 1 && ('1'..='9').any(|c| n.starts_with(c)))
 }
 
-/// A name to show, with a mark for each character that would break the line or not be seen, so that no file passes for another.
+/// A name to show, so that no file passes for another.
 pub(super) fn visible(name: &OsStr) -> String {
-    let unseen = |c: char| {
-        c.is_control() || matches!(c, '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
-    };
-    name.to_string_lossy().replace(unseen, "\u{FFFD}")
+    visible_text(&name.to_string_lossy()).into_owned()
 }
 
 pub(super) fn read(folder: &Path) -> io::Result<Vec<Entry>> {

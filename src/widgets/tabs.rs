@@ -5,6 +5,7 @@ use super::{
     list::Of,
     marks::{arrow, cross},
     reorder::{Held, by_keys},
+    visible_text,
 };
 use crate::theme::{HAIRLINE, Overrides, THICK, TabBar, Theme, mix};
 use egui::{
@@ -146,7 +147,7 @@ impl<'a, T: PartialEq + Clone> Tabs<'a, T> {
             let end = if close.is_some() || mark.is_some() { t.scaled(END - END_IN) } else { 0.0 };
             let label = |option| {
                 let label = name(option);
-                let text = ui.painter().layout_no_wrap(t.caption(&label), t.caption_font(), Color32::PLACEHOLDER);
+                let text = ui.painter().layout_no_wrap(t.caption(&visible_text(&label)), t.caption_font(), Color32::PLACEHOLDER);
                 (label, text)
             };
             let labels: Vec<(String, Arc<Galley>)> = options.iter().map(label).collect();

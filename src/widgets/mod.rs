@@ -72,6 +72,7 @@ mod tabs;
 mod text_input;
 mod title_bar;
 mod toggle;
+mod visible;
 mod window;
 
 pub use actions::{Action, Actions};
@@ -105,6 +106,7 @@ pub use tabs::Tabs;
 pub use text_input::TextInput;
 pub use title_bar::{TitleBar, WindowButton};
 pub use toggle::{Checkbox, Radio, Switch};
+pub use visible::visible_text;
 pub use window::{Page, Pattern, Sidebar, StatusBar};
 
 #[cfg(test)]
@@ -117,10 +119,11 @@ use crate::theme::{Overrides, Theme};
 use egui::{Color32, FontId, Galley, Response, Ui, text::LayoutJob, text::TextWrapping};
 use std::sync::Arc;
 
-/// Text on one line, with an ellipsis when it is wider than this.
+/// Text on one line, with an ellipsis when it is wider than this, and a mark for what would not be seen.
 fn one_line(ui: &Ui, text: String, font: FontId, color: Color32, width: f32) -> Arc<Galley> {
-    let mut job = LayoutJob::simple_singleline(text, font, color);
-    job.wrap = TextWrapping::truncate_at_width(width.max(0.0));
+    let width = width.max(0.0);
+    let mut job = LayoutJob::simple_singleline(visible::on_line(&text, font.size, width).into_owned(), font, color);
+    job.wrap = TextWrapping::truncate_at_width(width);
     ui.painter().layout_job(job)
 }
 

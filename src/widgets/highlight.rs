@@ -1,14 +1,12 @@
 //! Text with parts of it marked.
 
+use super::visible::{ELLIPSIS, end, moved, visible_text};
 use crate::theme::{Overrides, THICK, Theme, theme};
 use egui::{
     FontSelection, Galley, Label, Response, Role, Stroke, TextFormat, Ui, WidgetInfo, WidgetText,
     text::{ByteIndex, LayoutJob, LayoutSection, TextWrapping},
 };
-use std::{ops::Range, sync::Arc};
-
-/// What stands for the rest of a text that does not fit.
-const ELLIPSIS: char = '…';
+use std::{borrow::Cow, ops::Range, sync::Arc};
 
 /// Text with parts of it marked, such as what a search found.
 ///
@@ -41,7 +39,7 @@ impl Highlight {
         Self { text: text.into(), parts: parts.into_iter().collect(), truncate: false, over: Overrides::default() }
     }
     /// Keeps it on one line, which ends in an ellipsis when it does not fit, such as in the cell of a table. The ellipsis is marked when
-    /// it hides something that is.
+    /// it hides something that is, and characters that would not be seen show as [`visible_text`](crate::visible_text) has them.
     pub fn truncate(mut self) -> Self {
         self.truncate = true;
         self
@@ -90,37 +88,60 @@ fn plain_job(ui: &Ui, text: WidgetText) -> LayoutJob {
     Arc::unwrap_or_clone(text.into_layout_job(ui.style(), FontSelection::Default, ui.text_valign()))
 }
 
-/// The same on one line that is no wider than this.
+/// The same on one line that is no wider than this, with a mark for what would not be seen.
 fn one_line(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme, width: f32) -> Arc<Galley> {
-    let mut plain = plain_job(ui, text);
-    plain.wrap = TextWrapping::truncate_at_width(width.max(0.0));
+    let (mut plain, width) = (plain_job(ui, text), width.max(0.0));
+    let mut parts = joined(&plain.text, parts);
+    let smallest = plain.sections.iter().map(|section| section.format.font_id.size).reduce(f32::min);
+    if let Some(at) = end(&plain.text, smallest.unwrap_or(t.text_size), width) {
+        cut(&mut plain, &mut parts, at);
+    }
+    if let Cow::Owned(text) = visible_text(&plain.text) {
+        let to = moved(&plain.text);
+        parts.iter_mut().for_each(|part| *part = to(part.start)..to(part.end));
+        for section in &mut plain.sections {
+            section.byte_range = ByteIndex(to(section.byte_range.start.0))..ByteIndex(to(section.byte_range.end.0));
+        }
+        drop(to);
+        plain.text = text;
+    }
     let mut whole = plain.clone();
-    mark(&mut whole, parts, t);
+    whole.wrap = TextWrapping::truncate_at_width(width);
+    mark(&mut whole, &parts, t);
     let line = ui.painter().layout_job(whole);
     let Some(row) = line.rows.first().filter(|_| line.elided) else { return line };
     // egui gives the ellipsis the look of what is before it. It is to have that of what it hides.
     let seen = row.char_count_excluding_newline().0.saturating_sub(1);
-    let end = plain.text.char_indices().nth(seen).map_or(plain.text.len(), |(at, _)| at);
-    let parts = joined(&plain.text, parts);
-    let hides = parts.last().is_some_and(|part| part.end > end);
-    if hides == parts.iter().any(|part| part.start < end && part.end >= end) {
+    let at = plain.text.char_indices().nth(seen).map_or(plain.text.len(), |(at, _)| at);
+    let hides = parts.last().is_some_and(|part| part.end > at);
+    if hides == parts.iter().any(|part| part.start < at && part.end >= at) {
         return line;
     }
-    let mut parts: Vec<_> = parts.into_iter().filter(|part| part.start < end).collect();
-    plain.text.truncate(end);
-    plain.text.push(ELLIPSIS);
-    if hides {
-        parts.push(end..plain.text.len());
-    }
-    plain.sections.retain(|section| section.byte_range.start.0 < end.max(1));
-    if let Some(last) = plain.sections.last_mut() {
-        last.byte_range.end = ByteIndex(plain.text.len());
-    }
+    cut(&mut plain, &mut parts, at);
     plain.wrap = TextWrapping::no_max_width();
     mark(&mut plain, &parts, t);
     let mut line = Arc::unwrap_or_clone(ui.painter().layout_job(plain));
     line.elided = true;
     Arc::new(line)
+}
+
+/// Puts an ellipsis in place of the text from here on, which is marked when a part of that was. The parts are in their order.
+fn cut(job: &mut LayoutJob, parts: &mut Vec<Range<usize>>, at: usize) {
+    let hides = parts.last().is_some_and(|part| part.end > at);
+    parts.retain(|part| part.start < at);
+    if let Some(last) = parts.last_mut() {
+        last.end = last.end.min(at);
+    }
+    job.text.truncate(at);
+    job.text.push(ELLIPSIS);
+    if hides {
+        parts.push(at..job.text.len());
+    }
+    // The first stays, also when nothing of the text does.
+    job.sections.retain(|section| section.byte_range.start.0 < at.max(1));
+    if let Some(last) = job.sections.last_mut() {
+        last.byte_range.end = ByteIndex(job.text.len());
+    }
 }
 
 /// Marks these parts of the text, whatever else they look like.

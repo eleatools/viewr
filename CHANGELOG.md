@@ -7,6 +7,7 @@ What changes for apps that use viewr, the newest version first. Versions follow 
 Apps made for 0.2.3 need no changes.
 
 - **Text:** `Highlight` marks parts of a text, such as what a search found.
+- **Text from outside:** on one line, a dot shows each character that would not be seen or would turn the text around, so that no file or message passes for another. `visible_text` does the same for text that you draw yourself. Very long text no longer slows a frame down.
 - **Tables:** with `key`, an open menu and a field in a cell stay with their item when rows come, go or are sorted.
 
 ## 0.2.3 (2026-12-31)
