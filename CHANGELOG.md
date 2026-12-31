@@ -8,6 +8,8 @@ Apps made for 0.2.2 need no changes.
 
 - **Actions:** `Actions` declares what a window can do once: keys do it, menus show it with its keys and tick, and a palette lets the user find it by typing. Its width is the size `palette_width`.
 - **Themes:** `follow_system` takes a light and a dark theme, and changes between them along with the system, on Windows, macOS and the web.
+- **Tabs:** `close` puts a cross on them, `mark` a dot on some, such as files that are not saved, and `scroll` keeps them on one line.
+- **Order:** with `reorder`, the rows of a `List` and `Tabs` can be dragged to another place, or moved with Alt and the arrow keys. A `Moved` tells your app what to change.
 
 ## 0.2.2 (2026-12-30)
 

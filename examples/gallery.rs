@@ -227,6 +227,9 @@ struct Parts {
     news: bool,
     marks: [bool; 3],
     folder: &'static str,
+    folders: Vec<&'static str>,
+    file: &'static str,
+    files: Vec<&'static str>,
     city: &'static str,
     price: (u32, u32),
     rows: BTreeSet<usize>,
@@ -237,6 +240,7 @@ struct Parts {
 }
 
 const TASKS: [&str; 5] = ["Order paper", "Call the printer", "Check the proofs", "Send the invoice", "Water the plants"];
+const FILES: [&str; 6] = ["notes.txt", "plan.md", "budget.csv", "letter.txt", "names.csv", "readme.md"];
 const CITIES: [&str; 12] =
     ["Amsterdam", "Athens", "Berlin", "Brussels", "Copenhagen", "Dublin", "Helsinki", "Lisbon", "Madrid", "Paris", "Prague", "Vienna"];
 
@@ -256,6 +260,9 @@ impl Parts {
             news: true,
             marks: [true, false, false],
             folder: "Inbox",
+            folders: vec!["Inbox", "Sent", "Drafts"],
+            file: "notes.txt",
+            files: FILES.into(),
             city: "Lisbon",
             price: (20, 70),
             rows: [1, 2].into(),
@@ -349,14 +356,37 @@ impl Parts {
     }
 
     fn choosing(&mut self, ui: &mut Ui) {
-        List::new(&mut self.folder, &["Inbox", "Sent", "Drafts"], |s| s.to_string())
+        // Files that can be closed, and put in another order by dragging, like the folders below.
+        let (mut closed, mut moved) = (None, None);
+        let files = Tabs::new(&mut self.file, &self.files, |f| f.to_string()).mark(|f| *f == "plan.md");
+        files.close(&mut closed).reorder(&mut moved).scroll().show(ui);
+        if let Some(moved) = moved {
+            moved.apply(&mut self.files);
+        }
+        if let Some(closed) = closed {
+            let gone = self.files.remove(closed);
+            if gone == self.file {
+                self.file = self.files.get(closed).or(self.files.last()).copied().unwrap_or_default();
+            }
+        }
+        if !self.files.is_empty() {
+            ui.weak(format!("Here is what {} says.", self.file));
+        } else if Button::new("Open the files again").show(ui).clicked() {
+            (self.file, self.files) = (FILES[0], FILES.into());
+        }
+        let mut moved = None;
+        List::new(&mut self.folder, &self.folders, |s| s.to_string())
             .icon(|s| match *s {
                 "Inbox" => "📥",
                 "Sent" => "📤",
                 _ => "📝",
             })
             .badge(|s| (*s == "Inbox").then(|| Badge::new("3").status(Status::Info)))
+            .reorder(&mut moved)
             .show(ui);
+        if let Some(moved) = moved {
+            moved.apply(&mut self.folders);
+        }
         FormField::new("City").show(ui, |ui| Dropdown::new(&mut self.city, &CITIES, |s| s.to_string()).search("Search").show(ui));
         let (low, high) = &mut self.price;
         FormField::new(format!("Price, from {low} to {high}"))

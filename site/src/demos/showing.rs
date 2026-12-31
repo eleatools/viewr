@@ -130,6 +130,9 @@ pub struct ListDemo {
     folder: &'static str,
     icon: bool,
     badge: bool,
+    /// In the order the user puts them in.
+    folders: Vec<&'static str>,
+    reorder: bool,
     disabled: bool,
     width: Length,
     own: Own,
@@ -138,28 +141,41 @@ pub struct ListDemo {
 impl Default for ListDemo {
     fn default() -> Self {
         let width = Length { on: true, points: 220.0 };
-        Self { folder: "Inbox", icon: true, badge: true, disabled: false, width, own: Own::default() }
+        let folders = FOLDERS.to_vec();
+        Self { folder: "Inbox", icon: true, badge: true, folders, reorder: true, disabled: false, width, own: Own::default() }
     }
 }
 
 impl Demo for ListDemo {
     fn show(&mut self, ui: &mut Ui) -> String {
-        let mut list = List::new(&mut self.folder, &FOLDERS, |f| f.to_string());
-        let mut code = Chain::new("List::new(folder, &folders, |f| f.to_string())");
+        let mut moved = None;
+        let mut list = List::new(&mut self.folder, &self.folders, |f| f.to_string());
+        let mut code = Chain::new(format!("List::new(folder, {}folders, |f| f.to_string())", if self.reorder { "" } else { "&" }));
         with!(list, code;
             self.icon => icon(|_| "★" => "|_| \"★\"");
             self.badge => badge(|f| (*f == "Inbox").then(|| Badge::new("3")) => "|f| (*f == \"Inbox\").then(|| Badge::new(\"3\"))");
             self.width.on => width(self.width.points);
+            self.reorder => reorder(&mut moved => "&mut moved");
         );
         own!(list, code, self.own);
         ui.add_enabled(!self.disabled, list);
-        let body = format!("    let folders = {FOLDERS:?};\n{}", code.drawn(4, "list", self.disabled));
+        if let Some(moved) = moved {
+            moved.apply(&mut self.folders);
+        }
+        let body = code.drawn(4, "list", self.disabled);
+        if self.reorder {
+            let body =
+                format!("    let mut moved = None;\n{body}    if let Some(moved) = moved {{\n        moved.apply(folders);\n    }}\n");
+            return function("", "draw", &["ui: &mut egui::Ui", "folder: &mut String", "folders: &mut Vec<String>"], &body);
+        }
+        let body = format!("    let folders = {FOLDERS:?};\n{body}");
         function("", "draw", &["ui: &mut egui::Ui", "folder: &mut &'static str"], &body)
     }
 
     fn options(&mut self, ui: &mut Ui) {
         Switch::new(&mut self.icon, "Icons").show(ui);
-        Switch::new(&mut self.badge, "Badge on the first").show(ui);
+        Switch::new(&mut self.badge, "Badge on the Inbox").show(ui);
+        Switch::new(&mut self.reorder, "Rows can be dragged").show(ui);
         Switch::new(&mut self.disabled, "Disabled").show(ui);
         self.width.option(ui, "Its own width", 120.0..=400.0);
         self.own.options(ui);
@@ -168,18 +184,41 @@ impl Demo for ListDemo {
 
 pub struct TabsDemo {
     page: &'static str,
+    /// Files that the user has open, in place of pages.
+    files: bool,
+    file: String,
+    open: Vec<String>,
+    /// How many were opened, for a new name.
+    opened: usize,
+    mark: bool,
+    close: bool,
+    reorder: bool,
+    scroll: bool,
     disabled: bool,
     own: Own,
 }
 
 impl Default for TabsDemo {
     fn default() -> Self {
-        Self { page: "General", disabled: false, own: Own::default() }
+        let open: Vec<String> = ["notes.txt", "plan.md", "budget.csv"].map(String::from).into();
+        Self {
+            page: "General",
+            files: false,
+            file: open[0].clone(),
+            opened: open.len(),
+            open,
+            mark: true,
+            close: true,
+            reorder: true,
+            scroll: true,
+            disabled: false,
+            own: Own::default(),
+        }
     }
 }
 
-impl Demo for TabsDemo {
-    fn show(&mut self, ui: &mut Ui) -> String {
+impl TabsDemo {
+    fn pages(&mut self, ui: &mut Ui) -> String {
         let mut tabs = Tabs::new(&mut self.page, &["General", "Account", "Billing"], |p| p.to_string());
         let mut code = Chain::new("Tabs::new(page, &pages, |p| p.to_string())");
         own!(tabs, code, self.own);
@@ -196,7 +235,70 @@ impl Demo for TabsDemo {
         function("", "draw", &["ui: &mut egui::Ui", "page: &mut &'static str"], &body)
     }
 
+    fn open_files(&mut self, ui: &mut Ui) -> String {
+        let (mut closed, mut moved) = (None, None);
+        let mut tabs = Tabs::new(&mut self.file, &self.open, |f| f.clone());
+        let mut code = Chain::new("Tabs::new(file, files, |f| f.clone())");
+        with!(tabs, code;
+            self.mark => mark(|f| f.ends_with(".md") => "|f| f.ends_with(\".md\")");
+            self.close => close(&mut closed => "&mut closed");
+            self.reorder => reorder(&mut moved => "&mut moved");
+            self.scroll => scroll();
+        );
+        own!(tabs, code, self.own);
+        ui.add_enabled(!self.disabled, tabs);
+        if let Some(moved) = moved {
+            moved.apply(&mut self.open);
+        }
+        if let Some(closed) = closed {
+            let gone = self.open.remove(closed);
+            if gone == self.file
+                && let Some(next) = self.open.get(closed).or(self.open.last())
+            {
+                self.file = next.clone();
+            }
+        }
+        let mut body = String::new();
+        if self.close {
+            body += "    let mut closed = None;\n";
+        }
+        if self.reorder {
+            body += "    let mut moved = None;\n";
+        }
+        body += &code.drawn(4, "tabs", self.disabled);
+        if self.reorder {
+            body += "    if let Some(moved) = moved {\n        moved.apply(files);\n    }\n";
+        }
+        if self.close {
+            body += "    if let Some(closed) = closed {\n        let gone = files.remove(closed);\n        \
+                     // The one that takes its place, or the last.\n        if gone == *file\n            \
+                     && let Some(next) = files.get(closed).or(files.last())\n        {\n            \
+                     *file = next.clone();\n        }\n    }\n";
+        }
+        let files = if self.close || self.reorder { "files: &mut Vec<String>" } else { "files: &[String]" };
+        function("", "draw", &["ui: &mut egui::Ui", "file: &mut String", files], &body)
+    }
+}
+
+impl Demo for TabsDemo {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        if self.files { self.open_files(ui) } else { self.pages(ui) }
+    }
+
     fn options(&mut self, ui: &mut Ui) {
+        let name = |files: &bool| if *files { "Open files" } else { "Pages" }.into();
+        field(ui, "What they are", |ui| Dropdown::new(&mut self.files, &[false, true], name).show(ui));
+        if self.files {
+            if Button::new("Open another file").show(ui).clicked() {
+                self.opened += 1;
+                self.file = format!("file {}.txt", self.opened);
+                self.open.push(self.file.clone());
+            }
+            Switch::new(&mut self.close, "They can be closed").show(ui);
+            Switch::new(&mut self.mark, "A mark on some").show(ui);
+            Switch::new(&mut self.reorder, "They can be dragged").show(ui);
+            Switch::new(&mut self.scroll, "They scroll on one line").show(ui);
+        }
         Switch::new(&mut self.disabled, "Disabled").show(ui);
         self.own.options(ui);
     }
@@ -242,14 +344,25 @@ mod all {
                 disabled: on(2),
                 width: Length { on: on(3), points: 220.0 },
                 own: Own::some(on(4)),
+                reorder: on(5),
                 ..Self::default()
             };
-            each(5, make)
+            each(6, make)
         }
     }
     impl TabsDemo {
         pub fn all() -> Vec<Self> {
-            each(2, |on| Self { disabled: on(0), own: Own::some(on(1)), ..Self::default() })
+            let make = |on: &dyn Fn(u32) -> bool| Self {
+                disabled: on(0),
+                own: Own::some(on(1)),
+                files: on(2),
+                mark: on(3),
+                close: on(4),
+                reorder: on(5),
+                scroll: on(6),
+                ..Self::default()
+            };
+            each(7, make)
         }
     }
 }

@@ -57,9 +57,9 @@ pub const PARTS: [Part; 34] = parts! {
         "Badge", showing::BadgeDemo, ["struct.Badge"], "A word or a number that stands out.";
         "Card", showing::CardDemo, ["struct.Card"], "A box with an optional title. Its theme also applies to what is inside.";
         "Empty state", showing::EmptyStateDemo, ["struct.EmptyState"], "Says that there is nothing yet, and what to do about it.";
-        "List", showing::ListDemo, ["struct.List"], "Picks one of many, such as the pages of an app.";
+        "List", showing::ListDemo, ["struct.List", "struct.Moved"], "Picks one of many, such as the pages of an app. The rows can be put in another order.";
         "Table", table::TableDemo, ["struct.Table", "struct.TableRow", "struct.Column"], "Rows and columns under headings that stay in place, for any number of rows.";
-        "Tabs", showing::TabsDemo, ["struct.Tabs"], "Switches between pages or views.";
+        "Tabs", showing::TabsDemo, ["struct.Tabs", "struct.Moved"], "Switches between pages or views, or between files that the user opens, closes and puts in order.";
     }
     GROUPS[3] => {
         "Banner", messages::BannerDemo, ["struct.Banner"], "A message that stays in the page for as long as it holds.";

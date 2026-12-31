@@ -1,6 +1,9 @@
 //! A list to pick one of.
 
-use super::{Badge, Icon, one_line};
+use super::{
+    Badge, Icon, Moved, one_line,
+    reorder::{Held, by_keys},
+};
 use crate::theme::{Overrides, Theme, usable};
 use egui::{
     Color32, EventFilter, Id, InputState, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
@@ -11,7 +14,8 @@ const BETWEEN: f32 = 2.0;
 const PAD: f32 = 8.0;
 const AFTER_ICON: f32 = 8.0;
 
-type Of<'a, T, R> = Option<Box<dyn Fn(&T) -> R + 'a>>;
+/// What a component asks for each of its options.
+pub(super) type Of<'a, T, R> = Option<Box<dyn Fn(&T) -> R + 'a>>;
 
 /// A list to pick one of, such as the pages of an app in a [`Sidebar`](crate::Sidebar). The arrow keys, Page Up, Page Down, Home
 /// and End move the choice.
@@ -35,6 +39,7 @@ pub struct List<'a, T> {
     icon: Of<'a, T, Icon>,
     badge: Of<'a, T, Option<Badge>>,
     width: Option<f32>,
+    reorder: Option<&'a mut Option<Moved>>,
     pub(super) over: Overrides,
 }
 
@@ -43,7 +48,7 @@ component!(['a, T: PartialEq + Clone] List<'a, T>);
 impl<'a, T: PartialEq + Clone> List<'a, T> {
     /// A list of `options`. `name` gives the text of each.
     pub fn new(value: &'a mut T, options: &'a [T], name: impl Fn(&T) -> String + 'a) -> Self {
-        Self { value, options, name: Box::new(name), icon: None, badge: None, width: None, over: Overrides::default() }
+        Self { value, options, name: Box::new(name), icon: None, badge: None, width: None, reorder: None, over: Overrides::default() }
     }
     /// Puts an icon before the text of each.
     pub fn icon<I: Into<Icon>>(mut self, icon: impl Fn(&T) -> I + 'a) -> Self {
@@ -61,27 +66,60 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
         self
     }
 
+    /// Lets the user drag a row to another place, or move the chosen one with Alt and the up and down keys. `moved` is set in the
+    /// frame in which a row is put down, for your app to change the order:
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui, task: &mut String, tasks: &mut Vec<String>) {
+    /// let mut moved = None;
+    /// viewr::List::new(task, tasks, |t| t.clone()).reorder(&mut moved).show(ui);
+    /// if let Some(moved) = moved {
+    ///     moved.apply(tasks);
+    /// }
+    /// # }
+    /// ```
+    ///
+    /// Escape puts a row back while it is dragged.
+    pub fn reorder(mut self, moved: &'a mut Option<Moved>) -> Self {
+        self.reorder = Some(moved);
+        self
+    }
+
     /// Draws the list. The response is `changed` when another option was picked.
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Self { value, options, name, icon, badge, width, over } = self;
+        let Self { value, options, name, icon, badge, width, reorder, over } = self;
         over.show(ui, |ui, t| {
             let size = vec2(width.unwrap_or_else(|| ui.available_width()).max(1.0), height(t, options.len()));
             // One stop for Tab, however many rows there are.
             let (rect, mut r) = ui.allocate_exact_size(size, Sense::focusable_noninteractive());
             r.widget_info(|| WidgetInfo::new(Role::ListBox));
-            let mut to = None;
-            if r.has_focus() && !options.is_empty() {
+            let mut held = reorder.as_ref().and_then(|_| Held::find(ui, r.id, options.len(), |i| name(&options[i])));
+            let (mut to, mut put) = (None, None);
+            if r.has_focus() && !options.is_empty() && held.is_none() {
                 let page = (ui.clip_rect().height() / step(t)) as usize;
                 let now = options.iter().position(|o| o == value);
                 keep_arrows(ui, r.id);
+                if let Some(now) = now.filter(|_| reorder.is_some()) {
+                    // Before the arrow keys alone, which are the same but for Alt.
+                    put = by_keys(ui, (Key::ArrowUp, Key::ArrowDown), now, options.len());
+                }
                 to = ui.input_mut(|i| walk(i, now, options.len(), page, true));
             }
             let mut picked = to;
-            rows(ui, t, (r.id, rect), options.len(), to, |ui, i, row| {
+            // Where the row that is dragged is drawn.
+            let lifted = held.as_mut().map(|held| {
+                let down = (held.corner().y - rect.top()).clamp(0.0, (rect.height() - t.control_height()).max(0.0));
+                put = held.over(ui, r.id, ((down / step(t)).round() as usize).min(options.len() - 1));
+                let row = Rect::from_min_size(pos2(rect.left(), rect.top() + down), vec2(rect.width(), t.control_height()));
+                ui.scroll_to_rect(row, None);
+                (held.moved, row)
+            });
+            let mut draw = |ui: &mut Ui, i: usize, row: Rect| {
                 let option = &options[i];
                 let (label, chosen) = (name(option), option == value);
                 // It takes clicks but not the keyboard.
-                let click = ui.interact(row, r.id.with(i), Sense::CLICK);
+                let sense = if reorder.is_some() { Sense::CLICK | Sense::DRAG } else { Sense::CLICK };
+                let click = ui.interact(row, r.id.with(i), sense);
                 click.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, ui.is_enabled(), chosen, &label));
                 let fill = back(ui, t, row, chosen, click.hovered(), chosen && r.has_focus());
                 let (mut left, mut right) = (row.left() + t.scaled(PAD), row.right() - t.scaled(PAD));
@@ -96,13 +134,31 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
                 if let Some(badge) = badge.as_ref().and_then(|badge| badge(option)) {
                     right -= badge.place(ui, t, pos2(right, row.center().y), t.card_fill().blend(fill)) + t.scaled(PAD);
                 }
-                let text = one_line(ui, label, t.text_font(), t.palette.text, right - left);
+                let text = one_line(ui, label.clone(), t.text_font(), t.palette.text, right - left);
                 ui.painter().galley(pos2(left, row.center().y - text.size().y / 2.0), text, t.palette.text);
+                if reorder.is_some() {
+                    Held::start(ui, r.id, &click, i, &label);
+                }
                 if click.clicked() {
                     picked = Some(i);
                     r.request_focus();
                 }
+            };
+            rows(ui, t, (r.id, rect), options.len(), put.map(|put| put.to).or(to), |ui, at, row| match lifted {
+                Some((moved, _)) if at == moved.to => {}
+                Some((moved, _)) => draw(ui, moved.before(at), row),
+                None => draw(ui, at, row),
             });
+            if let Some((moved, row)) = lifted {
+                // In front of those that make room for it.
+                ui.painter().add(t.floating(row));
+                draw(ui, moved.from, row);
+            }
+            if let Some(moved) = reorder
+                && put.is_some()
+            {
+                *moved = put;
+            }
             if r.has_focus() && !options.contains(value) {
                 // Without a chosen row to show it on.
                 ui.painter().add(t.surface(rect.intersect(ui.clip_rect()), t.style.corner, Color32::TRANSPARENT, t.ring()));

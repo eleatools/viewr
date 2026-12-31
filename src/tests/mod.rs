@@ -5,6 +5,7 @@ mod controls;
 mod dialogs;
 mod forms;
 mod lists;
+mod reorder;
 mod robust;
 mod states;
 mod structure;
@@ -126,6 +127,10 @@ fn everything_more(ui: &mut Ui) {
     EmptyState::new("Empty").text("Text").icon("★").action("Action").show(ui);
     List::new(&mut choice, &[1, 2, 3], |n| n.to_string()).icon(|_| "★").badge(|n| (*n > 1).then(|| Badge::new("9"))).show(ui);
     Dropdown::new(&mut choice, &[1, 2, 3], |n| n.to_string()).search("Search").show(ui);
+    let (mut closed, mut moved) = (None, None);
+    List::new(&mut choice, &[1, 2, 3], |n| n.to_string()).reorder(&mut moved).show(ui);
+    let tabs = Tabs::new(&mut choice, &[1, 2, 3], |n| "Tab".repeat(20 * n)).mark(|n| *n > 1);
+    tabs.close(&mut closed).reorder(&mut moved).scroll().show(ui);
     RangeSlider::new(&mut n, &mut high, 0..=10).show(ui);
     let mut many = [1, 2].into();
     Table::new(&[Column::new("Many")]).id("many").select_many(&mut many).show(ui, 3, |row| row.text("Text"));
