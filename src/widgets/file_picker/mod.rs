@@ -10,6 +10,7 @@ use super::{
     dialog::{Answer, pressed},
     marks::{file, folder},
     menu,
+    search::{self, lower},
 };
 use crate::theme::{Overrides, Theme, theme, usable};
 use egui::{Align, Context, Key, Layout, Role, ScrollArea, Ui, Vec2, vec2};
@@ -213,7 +214,7 @@ impl FilePicker {
     /// Shows only files with one of these endings, such as `"png"`, and all files when there are none. With more than one kind the
     /// user chooses, and the first is chosen at the start. When saving, a name without an ending gets the first of its kind.
     pub fn kind(mut self, name: impl Into<String>, endings: &[&str]) -> Self {
-        let endings = endings.iter().map(|e| e.trim_start_matches('.').to_lowercase()).collect();
+        let endings = endings.iter().map(|e| lower(e.trim_start_matches('.'))).collect();
         self.kinds.push((name.into(), endings));
         self
     }
@@ -517,7 +518,7 @@ impl FilePicker {
 
     /// The files. `first` opens the selected one, or the first there is.
     fn list(&mut self, ui: &mut Ui, t: &Theme, height: f32, first: bool) -> Option<Picked> {
-        let search = self.search.trim().to_lowercase();
+        let search = lower(self.search.trim());
         let shown: Vec<usize> = (0..self.entries.len()).filter(|&i| self.fits(&self.entries[i], &search)).collect();
         let mut selected = self.selected.as_ref().and_then(|s| shown.iter().position(|&i| self.entries[i].name == *s));
         let many = self.mode == Mode::Many;
@@ -555,7 +556,8 @@ impl FilePicker {
                     }
                 });
             }
-            row.marked(entry.shown.clone(), if entry.folder { folder } else { file });
+            let parts = search::places(&entry.shown, [search.as_str()]);
+            row.with_symbol(if entry.folder { folder } else { file }, entry.shown.clone(), &parts);
             row.text(if entry.folder { String::new() } else { length(entry.size) });
             row.text(entry.changed.map_or_else(String::new, |then| ago(&self.words, now, then)));
         });

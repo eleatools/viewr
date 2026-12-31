@@ -7,7 +7,7 @@ What changes for apps that use viewr, the newest version first. Versions follow 
 Apps made for 0.2.4 need no changes.
 
 - **Tables:** `TableRow::name` names a row for screen readers when its first cell is not a text.
-- **Searching:** the palette of `Actions` and a `Dropdown` that can be searched mark what was typed in what they found, and `List::highlight` marks parts of the text of a row.
+- **Searching:** the palette of `Actions`, a `Dropdown` that can be searched and the `FilePicker` mark what was typed in what they found, and `List::highlight` marks parts of the text of a row.
 
 ## 0.2.4 (2026-12-31)
 

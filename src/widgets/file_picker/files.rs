@@ -1,6 +1,6 @@
 //! What there is on the computer.
 
-use super::PickerWords;
+use super::{PickerWords, lower};
 use crate::visible_text;
 use egui::Context;
 use std::{
@@ -68,7 +68,7 @@ pub(super) fn read(folder: &Path) -> io::Result<Vec<Entry>> {
         let name = e.file_name();
         let shown = visible(&name);
         Entry {
-            lower: shown.to_lowercase(),
+            lower: lower(&shown),
             hidden: shown.starts_with('.') || hidden(&e),
             shown,
             name,

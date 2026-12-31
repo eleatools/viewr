@@ -34,6 +34,7 @@ struct Run {
     time: f64,
     width: f32,
     texts: Vec<(String, Rect)>,
+    marks: Vec<(String, Vec<String>)>,
     picked: Option<Picked>,
 }
 
@@ -41,7 +42,7 @@ impl Run {
     fn new(picker: FilePicker) -> Self {
         let ctx = Context::default();
         crate::install(&ctx, Theme::default());
-        let mut run = Self { ctx, picker, time: 0.0, width: 900.0, texts: vec![], picked: None };
+        let mut run = Self { ctx, picker, time: 0.0, width: 900.0, texts: vec![], marks: vec![], picked: None };
         run.settle();
         run
     }
@@ -61,6 +62,7 @@ impl Run {
                 _ => {}
             }
         }
+        self.marks = crate::tests::marks(&out.shapes);
         self.texts.clear();
         out.shapes.iter().for_each(|ClippedShape { shape, .. }| walk(shape, &mut self.texts));
     }
@@ -132,6 +134,24 @@ fn a_file_is_found_and_chosen() {
     assert_eq!(run.files(), ["Sub", ".secret", "b.png", "c.PNG", "A.txt"]);
     run.click("Cancel", 1);
     assert_eq!(run.picked, Some(Picked::Cancelled));
+}
+
+#[test]
+fn what_was_typed_is_marked_in_the_names() {
+    let folder = Folder::new("marks");
+    fs::write(folder.0.join("ÉLÉE\u{202E}.png"), "").unwrap();
+    let mut run = Run::new(FilePicker::open().start_in(&folder.0));
+    let mark = |text: &str, part: &str| (text.to_owned(), vec![part.to_owned()]);
+    assert_eq!(run.marks, []);
+    run.write(" PnG ");
+    // A character that would not be seen is a dot in the name, and is found as one.
+    assert_eq!(run.marks, [mark("b.png", "png"), mark("c.PNG", "PNG"), mark("ÉLÉE·.png", "png")]);
+    run.picker.search = "élée·".into();
+    run.settle();
+    assert_eq!(run.marks, [mark("ÉLÉE·.png", "ÉLÉE·")]);
+    run.picker.search = "nowhere".into();
+    run.settle();
+    assert_eq!(run.marks, []);
 }
 
 #[test]

@@ -2,6 +2,7 @@
 
 use super::{
     Menu,
+    highlight::marked_line,
     list::{current, inside, keep_arrows, walk},
     marks::{ARROW_ROOM, arrow},
     one_line,
@@ -590,30 +591,39 @@ impl TableRow<'_> {
     /// Fills a cell with text on one line. What does not fit ends in an ellipsis, and characters that would not be seen are
     /// [marked](crate::visible_text).
     pub fn text(&mut self, text: impl Into<String>) {
+        self.write(text.into(), &[]);
+    }
+
+    /// Text with these parts marked.
+    fn write(&mut self, text: String, parts: &[std::ops::Range<usize>]) {
         let (rect, right) = self.advance();
-        let text = text.into();
         match &mut self.texts {
             None => self.texts = Some(text.clone()),
             Some(texts) if self.aloud => *texts = format!("{texts}, {text}"),
             Some(_) => {}
         }
         let color = self.t.palette.text;
-        let text = one_line(self.ui, text, self.t.text_font(), color, rect.width());
+        let text = marked_line(self.ui, self.t, text, parts, color, rect.width());
         let x = if right { rect.right() - text.size().x } else { rect.left() };
         let painter = self.ui.painter().with_clip_rect(rect.intersect(self.ui.clip_rect()));
         painter.galley(pos2(x, rect.center().y - text.size().y / 2.0), text, color);
     }
 
-    /// The same with a mark before the text.
+    /// The same with a symbol before the text.
     #[cfg(feature = "file-picker")]
-    pub(super) fn marked(&mut self, text: String, mark: fn(&Theme, egui::Pos2, Color32) -> egui::Shape) {
+    pub(super) fn with_symbol(
+        &mut self,
+        symbol: fn(&Theme, egui::Pos2, Color32) -> egui::Shape,
+        text: String,
+        parts: &[std::ops::Range<usize>],
+    ) {
         let (lane, before) = (self.lanes.get(self.next).copied(), self.t.scaled(super::marks::MARK_ROOM));
         let left = lane.map_or(self.rect.right(), |l| l.0) + pad(self.t);
         let clip = self.rect.with_max_x(lane.map_or(left, |l| l.1)).intersect(self.ui.clip_rect());
         let c = pos2(left + self.t.scaled(super::marks::MARK_SIZE) / 2.0, self.rect.center().y);
-        self.ui.painter().with_clip_rect(clip).add(mark(self.t, c, self.t.palette.muted));
+        self.ui.painter().with_clip_rect(clip).add(symbol(self.t, c, self.t.palette.muted));
         self.indent = before;
-        self.text(text);
+        self.write(text, parts);
         self.indent = 0.0;
     }
 

@@ -150,7 +150,7 @@ fn everything_more(ui: &mut Ui) {
 }
 
 /// Each text drawn that has marks, with what is marked in it.
-fn marks(shapes: &[ClippedShape]) -> Vec<(String, Vec<String>)> {
+pub(crate) fn marks(shapes: &[ClippedShape]) -> Vec<(String, Vec<String>)> {
     let drawn = shapes.iter().filter_map(|s| if let Shape::Text(t) = &s.shape { Some(&t.galley.job) } else { None });
     let all = drawn.map(|job| {
         let marked = job.sections.iter().filter(|s| !s.format.underline.is_empty());
