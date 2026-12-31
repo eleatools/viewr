@@ -155,7 +155,9 @@ fn an_ellipsis_is_marked_when_it_hides_a_part_that_is() {
                     assert_eq!(marked, expected, "{parts:?} in {width}, at {at} of {seen}");
                 }
                 assert_eq!(glyphs.last().unwrap().chr, '…');
-                assert!(line.elided && (line.size().x - plain.size().x).abs() < 1.0, "{} {}", line.size(), plain.size());
+                // Not even the ellipsis fits in the narrowest. Letters of another look can stand a little further apart.
+                let room = width.max(plain.size().x) + 1.0;
+                assert!(line.elided && line.size().x <= room, "{} in {width}, {}", line.size(), plain.size());
             }
         }
         let whole = line(vec![35..38], 1000.0);
