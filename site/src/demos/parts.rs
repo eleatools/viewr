@@ -32,7 +32,7 @@ macro_rules! parts {
     };
 }
 
-pub const PARTS: [Part; 34] = parts! {
+pub const PARTS: [Part; 35] = parts! {
     GROUPS[0] => {
         "Checkbox", forms::CheckboxDemo, ["struct.Checkbox"], "A box to tick, for a choice that takes effect with others, such as when a form is sent.";
         "Dropdown", dropdown::DropdownDemo, ["struct.Dropdown"], "A field that opens a list to choose from.";
@@ -57,6 +57,7 @@ pub const PARTS: [Part; 34] = parts! {
         "Badge", showing::BadgeDemo, ["struct.Badge"], "A word or a number that stands out.";
         "Card", showing::CardDemo, ["struct.Card"], "A box with an optional title. Its theme also applies to what is inside.";
         "Empty state", showing::EmptyStateDemo, ["struct.EmptyState"], "Says that there is nothing yet, and what to do about it.";
+        "Highlight", showing::HighlightDemo, ["struct.Highlight"], "Text with parts of it marked, such as what a search found.";
         "List", showing::ListDemo, ["struct.List", "struct.Moved"], "Picks one of many, such as the pages of an app. The rows can be put in another order.";
         "Table", table::TableDemo, ["struct.Table", "struct.TableRow", "struct.Column"], "Rows and columns under headings that stay in place, for any number of rows.";
         "Tabs", showing::TabsDemo, ["struct.Tabs", "struct.Moved"], "Switches between pages or views, or between files that the user opens, closes and puts in order.";

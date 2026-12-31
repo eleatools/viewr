@@ -44,9 +44,9 @@ pub use egui;
 pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, TabBar, Theme, follow_system, install, theme, theme_scope};
 pub use widgets::{
     Action, Actions, Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Dialog, Dropdown,
-    EmptyState, FormField, Grid, GridCells, Icon, List, Menu, MenuBar, MenuItem, Moved, Notice, Notices, NumberInput, Page, Pattern,
-    Progress, Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, SplitPanes, Status, StatusBar, Switch, Table, TableResponse,
-    TableRow, Tabs, TextInput, TitleBar, WindowButton, notify, popover, show_notices, tooltip,
+    EmptyState, FormField, Grid, GridCells, Highlight, Icon, List, Menu, MenuBar, MenuItem, Moved, Notice, Notices, NumberInput, Page,
+    Pattern, Progress, Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, SplitPanes, Status, StatusBar, Switch, Table,
+    TableResponse, TableRow, Tabs, TextInput, TitleBar, WindowButton, notify, popover, show_notices, tooltip,
 };
 #[cfg(feature = "file-picker")]
 pub use widgets::{FilePicker, Picked, PickerWords};

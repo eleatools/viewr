@@ -7,9 +7,9 @@ use eframe::egui::{self, Align, Color32, Key, Layout, Modifiers, Ui};
 use std::collections::BTreeSet;
 use viewr::{
     Action, Actions, Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Density, Dialog, Dropdown,
-    EmptyState, Field, Fonts, FormField, Grid, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern, Progress,
-    Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar,
-    install, notify, popover, show_notices, theme, theme_scope,
+    EmptyState, Field, Fonts, FormField, Grid, Highlight, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern,
+    Progress, Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme,
+    TitleBar, install, notify, popover, show_notices, theme, theme_scope,
 };
 
 /// What the menus, the keys and the palette do.
@@ -395,15 +395,20 @@ impl Parts {
 
     fn rows(&mut self, ui: &mut Ui) {
         TextInput::new(&mut self.find).hint("Search").clear("Clear the search").show(ui);
-        let find = self.find.to_lowercase();
-        let found: Vec<&str> = self.tasks.iter().copied().filter(|t| t.to_lowercase().contains(&find)).collect();
+        let find = self.find.to_ascii_lowercase();
+        let found: Vec<&str> = self.tasks.iter().copied().filter(|t| t.to_ascii_lowercase().contains(&find)).collect();
         if found.is_empty() {
             let nothing = EmptyState::new("Nothing found").text("No task has these words in it").icon("🔍");
             if nothing.action("Clear the search").show(ui) {
                 self.find.clear();
             }
         } else {
-            Table::new(&[Column::new("Task")]).select_many(&mut self.rows).show(ui, found.len(), |row| row.text(found[row.index()]));
+            Table::new(&[Column::new("Task")]).select_many(&mut self.rows).show(ui, found.len(), |row| {
+                let task = found[row.index()];
+                let lower = task.to_ascii_lowercase();
+                let parts = lower.match_indices(&find).map(|(at, part)| at..at + part.len());
+                row.cell(|ui| Highlight::new(task, parts).truncate().show(ui));
+            });
         }
         self.rows.retain(|row| *row < found.len());
         if ui.add_enabled(!self.rows.is_empty(), Button::new("Delete").icon("🗑").danger()).clicked() {

@@ -81,7 +81,7 @@ impl Chain {
 }
 
 /// What the code takes from viewr by its name.
-const NAMES: [&str; 50] = [
+const NAMES: [&str; 51] = [
     "Action",
     "Actions",
     "Align",
@@ -103,6 +103,7 @@ const NAMES: [&str; 50] = [
     "Fonts",
     "FormField",
     "Grid",
+    "Highlight",
     "Icon",
     "List",
     "Menu",

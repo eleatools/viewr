@@ -1,6 +1,6 @@
 use super::{Demo, Length, Own, field, text};
 use crate::code::{Chain, function, with};
-use viewr::{Badge, Button, Card, Dropdown, EmptyState, List, Status, Switch, Tabs, egui::Ui, notify};
+use viewr::{Badge, Button, Card, Dropdown, EmptyState, Highlight, List, Status, Switch, Tabs, egui::Ui, notify};
 
 pub struct BadgeDemo {
     label: String,
@@ -34,6 +34,56 @@ impl Demo for BadgeDemo {
         let statuses = [None, Some(Status::Info), Some(Status::Ok), Some(Status::Warn), Some(Status::Error)];
         let name = |status: &Option<Status>| status.map_or("None".into(), |s| format!("{s:?}"));
         field(ui, "Status", |ui| Dropdown::new(&mut self.status, &statuses, name).show(ui));
+        text(ui, "Tooltip", &mut self.tooltip);
+        self.own.options(ui);
+    }
+}
+
+pub struct HighlightDemo {
+    text: String,
+    find: String,
+    ignore_case: bool,
+    truncate: bool,
+    tooltip: String,
+    own: Own,
+}
+
+impl Default for HighlightDemo {
+    fn default() -> Self {
+        let text = "The harbour opens at six. Boats that stay overnight pay at the office beside the harbour gate.";
+        Self { text: text.into(), find: "harbour".into(), ignore_case: true, truncate: false, tooltip: String::new(), own: Own::default() }
+    }
+}
+
+impl Demo for HighlightDemo {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let (mut within, mut find) = (self.text.clone(), self.find.clone());
+        let mut body = String::new();
+        if self.ignore_case {
+            (within, find) = (within.to_ascii_lowercase(), find.to_ascii_lowercase());
+            body += "    // Everything keeps its place in this, which it may not in `to_lowercase`.\n";
+            body += "    let (within, find) = (text.to_ascii_lowercase(), find.to_ascii_lowercase());\n";
+        }
+        let (searched, wanted) = if self.ignore_case { ("within", "&find") } else { ("text", "find") };
+        body += &format!("    let found = {searched}.match_indices({wanted}).map(|(at, part)| at..at + part.len());\n");
+        let found = within.match_indices(&find).map(|(at, part)| at..at + part.len());
+        let mut highlight = Highlight::new(self.text.clone(), found);
+        let mut code = Chain::new("Highlight::new(text, found)");
+        with!(highlight, code;
+            self.truncate => truncate();
+            !self.tooltip.is_empty() => tooltip(self.tooltip.clone());
+        );
+        own!(highlight, code, self.own);
+        highlight.show(ui);
+        body += &code.drawn(4, "highlight", false);
+        function("", "draw", &["ui: &mut egui::Ui", "text: &str", "find: &str"], &body)
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        text(ui, "Text", &mut self.text);
+        text(ui, "Find", &mut self.find);
+        Switch::new(&mut self.ignore_case, "Ignore case").show(ui);
+        Switch::new(&mut self.truncate, "On one line").show(ui);
         text(ui, "Tooltip", &mut self.tooltip);
         self.own.options(ui);
     }
@@ -317,6 +367,18 @@ mod all {
                 ..Self::default()
             };
             each(3, make)
+        }
+    }
+    impl HighlightDemo {
+        pub fn all() -> Vec<Self> {
+            let make = |on: &dyn Fn(u32) -> bool| Self {
+                ignore_case: on(0),
+                truncate: on(1),
+                tooltip: some(on(2), "Found twice"),
+                own: Own::some(on(3)),
+                ..Self::default()
+            };
+            each(4, make)
         }
     }
     impl CardDemo {

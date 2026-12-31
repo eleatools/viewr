@@ -141,6 +141,12 @@ fn text_is_readable_in_every_theme() {
                     check(format!("{name} badge {status:?} on a {what}"), text, fill);
                 }
             }
+            // One wash is the row of a list, another the part of its text that is marked.
+            for (what, ground) in [("card", card), ("window", p.bg), ("list", p.raised)] {
+                let wash = t.highlight(p.accent);
+                check(format!("{name} marked text on the {what}"), p.text, ground.blend(wash));
+                check(format!("{name} marked text in a chosen row on the {what}"), p.text, ground.blend(wash).blend(wash));
+            }
             for lit in [0.0, 1.0] {
                 let (fill, _, text) = held_colors(&t, lit);
                 check(format!("{name} pressed button at {lit}"), text, card.blend(fill));

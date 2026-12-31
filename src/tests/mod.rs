@@ -1,9 +1,13 @@
 //! Checks across themes and components, drawn without a window. Here is what they share.
 
+// A text with one part marked takes a list of one range.
+#![allow(clippy::single_range_in_vec_init)]
+
 mod actions;
 mod controls;
 mod dialogs;
 mod forms;
+mod highlight;
 mod lists;
 mod reorder;
 mod robust;
@@ -123,6 +127,8 @@ fn everything_more(ui: &mut Ui) {
     CopyButton::new("Text").show(ui);
     CopyButton::new("Text").label("Copy").show(ui);
     Badge::new("9").status(Status::Error).show(ui);
+    Highlight::new("Marked text", [0..6]).show(ui);
+    Highlight::new("Marked text ".repeat(20), [0..6]).truncate().show(ui);
     Banner::new(Status::Warn, "Banner").open(&mut on).action("Action").show(ui);
     EmptyState::new("Empty").text("Text").icon("★").action("Action").show(ui);
     List::new(&mut choice, &[1, 2, 3], |n| n.to_string()).icon(|_| "★").badge(|n| (*n > 1).then(|| Badge::new("9"))).show(ui);

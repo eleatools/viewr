@@ -2,6 +2,12 @@
 
 What changes for apps that use viewr, the newest version first. Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new second number (0.1 to 0.2) can need changes in your app, and a new third number does not.
 
+## Unreleased
+
+Apps made for 0.2.3 need no changes.
+
+- **Text:** `Highlight` marks parts of a text, such as what a search found.
+
 ## 0.2.3 (2026-12-31)
 
 Apps made for 0.2.2 need no changes.
