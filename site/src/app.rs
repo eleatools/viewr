@@ -8,7 +8,7 @@ use crate::{
 use viewr::{
     Badge, Card, CopyButton, Dropdown, List, MenuBar, Page, Palette, Sidebar, Style, Switch, TextInput, Theme,
     egui::{self, Align, Hyperlink, Layout, RichText, ScrollArea, Sense, Ui},
-    install, show_notices, theme,
+    show_notices, theme,
 };
 
 /// Below this width the sidebar becomes a list at the top, and below the other the options go under the component.
@@ -56,7 +56,7 @@ pub struct Site {
     find: String,
     intro: Intro,
     look: Look,
-    installed: Theme,
+    installed: Option<[Theme; 2]>,
     /// Those of `PARTS`.
     demos: Vec<Box<dyn Demo>>,
     /// The end of the address, as it was last seen or set.
@@ -66,14 +66,14 @@ pub struct Site {
 
 impl Site {
     pub fn new(ctx: &egui::Context) -> Self {
-        let look = Look::default();
-        install(ctx, look.theme());
+        let (look, mut installed) = (Look::default(), None);
+        look.install(ctx, &mut installed);
         intro::add_title_font(ctx);
         Self {
             shown: Shown::Intro,
             find: String::new(),
             intro: Intro::default(),
-            installed: look.theme(),
+            installed,
             look,
             demos: PARTS.iter().map(|part| (part.demo)()).collect(),
             #[cfg(target_arch = "wasm32")]
@@ -153,7 +153,11 @@ impl Site {
             Shown::Intro => return self.intro.show(ui, &mut self.look),
             Shown::Theme => {
                 let about = "A style, a palette, a density, fonts and sizes, each replaced without touching the others.";
-                (about, &["struct.Theme", "struct.Style", "struct.Palette", "struct.Fonts", "struct.Sizes"][..], &mut self.look)
+                (
+                    about,
+                    &["struct.Theme", "fn.follow_system", "struct.Style", "struct.Palette", "struct.Fonts", "struct.Sizes"][..],
+                    &mut self.look,
+                )
             }
             Shown::Part(i) => (PARTS[i].about, PARTS[i].reference, self.demos[i].as_mut()),
         };
@@ -244,11 +248,7 @@ impl Site {
         });
         show_notices(ui);
 
-        let wanted = self.look.theme();
-        if wanted != self.installed {
-            install(ui.ctx(), wanted.clone());
-            self.installed = wanted;
-        }
+        self.look.install(ui.ctx(), &mut self.installed);
     }
 }
 

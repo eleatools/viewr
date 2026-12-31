@@ -446,3 +446,38 @@ fn what_is_not_a_font_is_refused_and_never_stops_the_program() {
         }
     }
 }
+
+#[test]
+fn two_themes_follow_the_system() {
+    use egui::{Theme as System, ThemePreference};
+    let ctx = Context::default();
+    let run = |system: Option<System>| {
+        let mut name = String::new();
+        let input = RawInput { system_theme: system, ..Default::default() };
+        let mut out = ctx.run_ui(input, |ui| {
+            name = theme(ui).palette.name.to_string();
+            assert_eq!(ui.visuals().dark_mode, theme(ui).palette.dark);
+        });
+        out.textures_delta.clear();
+        name
+    };
+    let [light, dark] = [Palette::TEAL_LIGHT, Palette::BRICK_DARK].map(|p| Theme::new(Style::PLAIN, p));
+    follow_system(&ctx, light.clone(), dark.clone());
+    assert_eq!(ctx.options(|o| o.theme_preference), ThemePreference::System);
+    // In the same frame as the system.
+    for (system, name) in [(System::Light, "Teal light"), (System::Dark, "Brick dark"), (System::Light, "Teal light")] {
+        assert_eq!(run(Some(system)), name);
+        assert_eq!(run(Some(system)), name);
+        assert_eq!(ctx.options(|o| o.theme_preference), ThemePreference::System);
+    }
+    // Where the system does not tell.
+    assert_eq!(run(None), "Brick dark");
+    ctx.options_mut(|o| o.fallback_theme = System::Light);
+    assert_eq!(run(None), "Teal light");
+    // One theme stays, whatever the system does, until both are wanted again.
+    install(&ctx, dark.clone());
+    assert_eq!((run(Some(System::Light)), run(Some(System::Dark))), ("Brick dark".into(), "Brick dark".into()));
+    assert_eq!(ctx.options(|o| o.theme_preference), ThemePreference::Dark);
+    follow_system(&ctx, light, dark);
+    assert_eq!(run(Some(System::Light)), "Teal light");
+}

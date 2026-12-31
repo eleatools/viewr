@@ -13,7 +13,7 @@ pub use palette::Palette;
 pub(crate) use palette::contrast;
 pub(crate) use palette::{mix, readable_on};
 pub(crate) use scope::{Overrides, carry};
-pub use scope::{install, theme, theme_scope};
+pub use scope::{follow_system, install, theme, theme_scope};
 pub use sizes::Sizes;
 pub(crate) use sizes::usable;
 pub use style::{Bar, Field, Fill, Rows, Style, TabBar};

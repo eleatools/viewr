@@ -7,6 +7,7 @@ What changes for apps that use viewr, the newest version first. Versions follow 
 Apps made for 0.2.2 need no changes.
 
 - **Actions:** `Actions` declares what a window can do once: keys do it, menus show it with its keys and tick, and a palette lets the user find it by typing. Its width is the size `palette_width`.
+- **Themes:** `follow_system` takes a light and a dark theme, and changes between them along with the system, on Windows, macOS and the web.
 
 ## 0.2.2 (2026-12-30)
 

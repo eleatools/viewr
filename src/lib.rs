@@ -27,7 +27,7 @@
 //!
 //! 1. its own: `Button::new("Publish").accent(green)`; every component has `style`, `palette` and `accent`;
 //! 2. that of the section it is in, made with [`theme_scope`];
-//! 3. that of the app, set with [`install`].
+//! 3. that of the app, set with [`install`], or with [`follow_system`] for a light and a dark one.
 //!
 //! A section or a component changes only what it names. One that sets an accent still follows the app's style, also when the
 //! user changes it in your settings.
@@ -41,7 +41,7 @@ mod theme;
 mod widgets;
 
 pub use egui;
-pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, TabBar, Theme, install, theme, theme_scope};
+pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, TabBar, Theme, follow_system, install, theme, theme_scope};
 pub use widgets::{
     Action, Actions, Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Dialog, Dropdown,
     EmptyState, FormField, Grid, GridCells, Icon, List, Menu, MenuBar, MenuItem, Notice, Notices, NumberInput, Page, Pattern, Progress,

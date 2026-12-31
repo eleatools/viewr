@@ -60,6 +60,8 @@ Button::new("Publish").accent(green).show(ui);
 
 Whatever a section or component does not name keeps following the app, so your users can still change it.
 
+With `follow_system`, the app has a light and a dark theme and changes between them along with the system, on Windows, macOS and the web.
+
 ## Components
 
 [![Forms, progress, messages, lists, tables and sections, in the Soft style and the Mono light palette](assets/screenshots/components.png)](assets/screenshots/components.png)

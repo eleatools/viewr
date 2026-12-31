@@ -1,16 +1,25 @@
 //! Finding the theme that applies, and setting it for the app, a section or one component.
 
 use super::{Palette, Style, Theme, fonts};
-use egui::{Color32, Context, Id, Ui, UiBuilder, UiStackInfo};
+use egui::{Color32, Context, Id, ThemePreference, Ui, UiBuilder, UiStackInfo};
 use std::sync::Arc;
 
 const TAG: &str = "viewr.theme";
 
-/// The theme given to `install`, and the one being drawn with.
+/// What the app asked for, and the theme being drawn with.
 #[derive(Clone, Default)]
 struct Installed {
-    wanted: Option<Arc<Theme>>,
+    wanted: Option<Wanted>,
+    /// Whether `wanted` has yet to take effect.
+    fresh: bool,
     current: Option<Arc<Theme>>,
+}
+
+/// The theme of the app, or one for when the system is light and one for when it is dark.
+#[derive(Clone)]
+enum Wanted {
+    Always(Arc<Theme>),
+    System { light: Arc<Theme>, dark: Arc<Theme> },
 }
 
 /// Changes the theme between frames, so that no frame is drawn half in one theme and half in another, and the fonts are
@@ -25,29 +34,83 @@ impl egui::Plugin for Switch {
         fonts::add(ctx);
     }
     // Before the pass rather than at its beginning, when egui has already copied its style for the frame.
-    fn input_hook(&mut self, ctx: &Context, _: &mut egui::RawInput) {
-        let Some(theme) = ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).wanted.take()) else { return };
-        ctx.set_theme(if theme.palette.dark { egui::Theme::Dark } else { egui::Theme::Light });
-        ctx.all_styles_mut(|s| theme.apply(s));
-        ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).current = Some(theme));
+    fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
+        let system = input.system_theme.unwrap_or_else(|| ctx.options(|o| o.fallback_theme));
+        let changed = ctx.data_mut(|d| {
+            let installed = d.get_temp_mut_or_default::<Installed>(Id::unique(TAG));
+            let (theme, preference) = match installed.wanted.as_ref()? {
+                Wanted::Always(theme) if theme.palette.dark => (theme, ThemePreference::Dark),
+                Wanted::Always(theme) => (theme, ThemePreference::Light),
+                Wanted::System { light, .. } if system == egui::Theme::Light => (light, ThemePreference::System),
+                Wanted::System { dark, .. } => (dark, ThemePreference::System),
+            };
+            let theme = theme.clone();
+            let same = installed.current.as_ref().is_some_and(|current| Arc::ptr_eq(current, &theme));
+            if same && !installed.fresh {
+                return None;
+            }
+            (installed.current, installed.fresh) = (Some(theme.clone()), false);
+            Some((theme, preference))
+        });
+        if let Some((theme, preference)) = changed {
+            // It is also what the window's own title bar follows.
+            ctx.set_theme(preference);
+            ctx.all_styles_mut(|s| theme.apply(s));
+        }
     }
+}
+
+fn want(ctx: &Context, wanted: Wanted) {
+    ctx.add_plugin(Switch);
+    ctx.data_mut(|d| {
+        let installed = d.get_temp_mut_or_default::<Installed>(Id::unique(TAG));
+        (installed.wanted, installed.fresh) = (Some(wanted), true);
+    });
+    ctx.request_repaint();
 }
 
 /// Sets the theme of the app, from the next frame on. Call it at start, and again whenever the theme changes, such as from
 /// your settings. It needs nothing but egui's context, so it works in any egui program.
 ///
+/// For a light and a dark theme that change with the system, use [`follow_system`].
+///
 /// egui's `set_fonts` takes away the fonts it is not given, also those of the theme. An app that uses it does so before this, or adds
 /// its font with [`Fonts::load`](crate::Fonts::load) instead.
 pub fn install(ctx: &Context, theme: Theme) {
-    ctx.add_plugin(Switch);
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<Installed>(Id::unique(TAG)).wanted = Some(Arc::new(theme.sound())));
-    ctx.request_repaint();
+    want(ctx, Wanted::Always(Arc::new(theme.sound())));
+}
+
+/// Sets two themes for the app in place of one: `light` while the user's system is light, and `dark` while it is dark. The app
+/// changes along with the system.
+///
+/// ```
+/// use viewr::{Palette, Style, Theme};
+///
+/// enum Look { System, Light, Dark }
+///
+/// // At start, and again when the user chooses another in your settings.
+/// fn set_look(ctx: &egui::Context, look: Look) {
+///     let light = Theme::new(Style::SOFT, Palette::TEAL_LIGHT);
+///     let dark = Theme::new(Style::SOFT, Palette::TEAL_DARK);
+///     match look {
+///         Look::System => viewr::follow_system(ctx, light, dark),
+///         Look::Light => viewr::install(ctx, light),
+///         Look::Dark => viewr::install(ctx, dark),
+///     }
+/// }
+/// ```
+///
+/// Windows, macOS and browsers tell which it is. Where the system does not, as with eframe on a Linux desktop, the app is dark,
+/// unless egui's option `fallback_theme` says light.
+pub fn follow_system(ctx: &Context, light: Theme, dark: Theme) {
+    let [light, dark] = [light, dark].map(|theme| Arc::new(theme.sound()));
+    want(ctx, Wanted::System { light, dark });
 }
 
 /// The theme that applies here: that of the nearest section, or else the app's. Use its colours when drawing something of
 /// your own.
 ///
-/// Before the first [`install`] has taken effect, this is the default theme with egui's fonts.
+/// Before the first [`install`] or [`follow_system`] has taken effect, this is the default theme with egui's fonts.
 pub fn theme(ui: &Ui) -> Arc<Theme> {
     if let Some(t) = ui.stack().iter().find_map(|node| node.tags().get_downcast::<Arc<Theme>>(TAG)) {
         return t.clone();
