@@ -39,6 +39,7 @@ macro_rules! component {
     };
 }
 
+mod actions;
 mod badge;
 mod banner;
 mod button;
@@ -58,6 +59,7 @@ mod marks;
 mod menu;
 mod notice;
 mod number_input;
+mod palette;
 mod popup;
 mod progress;
 mod slider;
@@ -70,6 +72,7 @@ mod title_bar;
 mod toggle;
 mod window;
 
+pub use actions::{Action, Actions};
 pub use badge::Badge;
 pub use banner::Banner;
 pub use button::{Button, ButtonKind};

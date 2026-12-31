@@ -1,5 +1,6 @@
 //! Checks across themes and components, drawn without a window. Here is what they share.
 
+mod actions;
 mod controls;
 mod dialogs;
 mod forms;
@@ -91,6 +92,12 @@ fn everything(ui: &mut Ui) {
     dialog.show_with(ui, |ui| {
         TextInput::new(&mut text).autofocus().show(ui);
     });
+    let keys = |action: Action<usize>| action.keys(Modifiers::COMMAND, Key::S).keys(Modifiers::NONE, Key::Delete);
+    let actions =
+        [Action::new(0, "Action").group("Group").checked(true), Action::new(1, "Danger").danger(), Action::new(2, "Off").enabled(false)];
+    let mut actions = Actions::new(ui, actions.map(keys)).palette(Modifiers::NONE, Key::F1);
+    (0..4).for_each(|id| _ = actions.item(ui, id));
+    actions.show(ui);
     for status in [Status::Info, Status::Ok, Status::Warn, Status::Error] {
         notify(ui.ctx(), status, "Notice");
     }

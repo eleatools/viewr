@@ -1,6 +1,6 @@
 //! Which components there are, and where they are found.
 
-use super::{Demo, actions, button, desktop, dropdown, forms, look, messages, showing, structure, table, text_input};
+use super::{Demo, actions, button, desktop, dropdown, forms, look, messages, palette, showing, structure, table, text_input};
 
 /// A component, or a few that belong together.
 pub struct Part {
@@ -32,7 +32,7 @@ macro_rules! parts {
     };
 }
 
-pub const PARTS: [Part; 33] = parts! {
+pub const PARTS: [Part; 34] = parts! {
     GROUPS[0] => {
         "Checkbox", forms::CheckboxDemo, ["struct.Checkbox"], "A box to tick, for a choice that takes effect with others, such as when a form is sent.";
         "Dropdown", dropdown::DropdownDemo, ["struct.Dropdown"], "A field that opens a list to choose from.";
@@ -45,6 +45,7 @@ pub const PARTS: [Part; 33] = parts! {
         "Text input", text_input::TextInputDemo, ["struct.TextInput"], "A field for text, on one line or several, or for a password.";
     }
     GROUPS[1] => {
+        "Actions", palette::ActionsDemo, ["struct.Actions", "struct.Action"], "What a window can do, declared once for its keys, its menus and a palette to search.";
         "Button", button::ButtonDemo, ["struct.Button", "enum.ButtonKind"], "Starts an action, or stays pressed while something is on.";
         "Copy button", actions::CopyButtonDemo, ["struct.CopyButton"], "Puts text on the clipboard, and shows a tick for a moment once it did.";
         "Icon", actions::IconDemo, ["struct.Icon"], "A character, an image or a drawing of yours, beside the text of a component.";

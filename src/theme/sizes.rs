@@ -28,6 +28,8 @@ pub struct Sizes {
     pub tooltip_width: f32,
     /// The width of a [`Dialog`](crate::Dialog).
     pub dialog_width: f32,
+    /// The width of the palette of [`Actions`](crate::Actions).
+    pub palette_width: f32,
     /// The tallest the detail of a dialog gets before it scrolls.
     pub detail_height: f32,
     /// The width of a [`Sidebar`](crate::Sidebar) until the user drags its edge.
@@ -61,6 +63,7 @@ impl Sizes {
         list_height: 320.0,
         tooltip_width: 280.0,
         dialog_width: 420.0,
+        palette_width: 520.0,
         detail_height: 140.0,
         sidebar_width: 220.0,
         notice_width: 340.0,
@@ -83,6 +86,7 @@ impl Sizes {
             (&mut self.list_height, usual.list_height),
             (&mut self.tooltip_width, usual.tooltip_width),
             (&mut self.dialog_width, usual.dialog_width),
+            (&mut self.palette_width, usual.palette_width),
             (&mut self.detail_height, usual.detail_height),
             (&mut self.sidebar_width, usual.sidebar_width),
             (&mut self.notice_width, usual.notice_width),

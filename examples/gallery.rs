@@ -3,14 +3,23 @@
 //!
 //!     cargo run --example gallery
 
-use eframe::egui::{self, Align, Color32, Layout, Ui};
+use eframe::egui::{self, Align, Color32, Key, Layout, Modifiers, Ui};
 use std::collections::BTreeSet;
 use viewr::{
-    Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Density, Dialog, Dropdown, EmptyState,
-    Field, Fonts, FormField, Grid, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern, Progress, Radio,
-    RangeSlider, Sidebar, Slider, Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar, install,
-    notify, popover, show_notices, theme, theme_scope,
+    Action, Actions, Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Density, Dialog, Dropdown,
+    EmptyState, Field, Fonts, FormField, Grid, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern, Progress,
+    Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme, TitleBar,
+    install, notify, popover, show_notices, theme, theme_scope,
 };
+
+/// What the menus, the keys and the palette do.
+#[derive(Clone, Copy, PartialEq)]
+enum Do {
+    Reset,
+    Quit,
+    Sidebar,
+    Compact,
+}
 
 /// The dialog that a form has open.
 #[derive(Clone, Copy, PartialEq)]
@@ -431,21 +440,40 @@ impl Gallery {
         }
     }
 
-    fn menus(&mut self, ui: &mut Ui) {
-        Menu::new("File").show(ui, |ui| {
-            if MenuItem::new("Reset the forms").show(ui).clicked() {
+    fn actions(&self, ui: &Ui) -> Actions<Do> {
+        let all = [
+            Action::new(Do::Reset, "Reset the forms").group("File"),
+            Action::new(Do::Quit, "Quit").group("File").keys(Modifiers::COMMAND, Key::Q),
+            Action::new(Do::Sidebar, "Sidebar").group("View").keys(Modifiers::COMMAND, Key::B).checked(self.sidebar),
+            Action::new(Do::Compact, "Compact").group("View").checked(self.theme.density == Density::Compact),
+        ];
+        Actions::new(ui, all).palette(Modifiers::COMMAND, Key::K)
+    }
+
+    fn act(&mut self, ui: &Ui, action: Do) {
+        match action {
+            Do::Reset => {
                 self.forms.fill(Form::new());
                 self.parts = Parts::new();
             }
-            ui.separator();
-            if MenuItem::new("Quit").shortcut("Ctrl+Q").show(ui).clicked() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            Do::Quit => ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close),
+            Do::Sidebar => self.sidebar = !self.sidebar,
+            Do::Compact => {
+                let compact = self.theme.density == Density::Compact;
+                self.theme.density = if compact { Density::Comfortable } else { Density::Compact };
             }
+        }
+    }
+
+    fn menus(&mut self, ui: &mut Ui, actions: &mut Actions<Do>) {
+        Menu::new("File").show(ui, |ui| {
+            actions.item(ui, Do::Reset);
+            ui.separator();
+            actions.item(ui, Do::Quit);
         });
         Menu::new("View").show(ui, |ui| {
-            if MenuItem::new("Sidebar").checked(self.sidebar).show(ui).clicked() {
-                self.sidebar = !self.sidebar;
-            }
+            actions.item(ui, Do::Sidebar);
+            actions.item(ui, Do::Compact);
             ui.separator();
             Menu::new("Style").show(ui, |ui| {
                 for style in &self.styles {
@@ -562,15 +590,14 @@ impl Gallery {
 
 impl eframe::App for Gallery {
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
-        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::Q)) {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-        }
+        // Ctrl+K lists all of them.
+        let mut actions = self.actions(ui);
         let before = self.theme.clone();
         // The menus go in the title bar when the app draws its own.
         if self.title_bar {
-            TitleBar::new("viewr gallery").show(ui, |ui| self.menus(ui));
+            TitleBar::new("viewr gallery").show(ui, |ui| self.menus(ui, &mut actions));
         } else {
-            MenuBar::new().docked().show(ui, |ui| self.menus(ui));
+            MenuBar::new().docked().show(ui, |ui| self.menus(ui, &mut actions));
         }
         StatusBar::new().show(ui, |ui| self.status(ui));
         let mut open = self.sidebar;
@@ -580,6 +607,9 @@ impl eframe::App for Gallery {
             "Styles" => self.contents(ui),
             _ => self.parts.show(ui),
         });
+        if let Some(action) = actions.show(ui) {
+            self.act(ui, action);
+        }
         show_notices(ui);
         if self.theme != before {
             install(ui.ctx(), self.theme.clone());

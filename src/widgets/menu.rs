@@ -22,12 +22,12 @@ const BAR_GAP: f32 = 2.0;
 /// Space between the arrow of a button and its padding.
 const ARROW_IN: f32 = 1.0;
 /// Places in a row, from its nearest end: its contents, the middle of a tick and the text after one, and the middle of an arrow.
-const PAD: f32 = 8.0;
-const TICK_AT: f32 = 16.0;
-const AFTER_TICK: f32 = 30.0;
+pub(super) const PAD: f32 = 8.0;
+pub(super) const TICK_AT: f32 = 16.0;
+pub(super) const AFTER_TICK: f32 = 30.0;
 const ARROW_AT: f32 = 13.0;
 /// Space between the text and what stands at the end of the row.
-const BEFORE_KEYS: f32 = 24.0;
+pub(super) const BEFORE_KEYS: f32 = 24.0;
 const BEFORE_ARROW: f32 = 32.0;
 /// Marks what is inside a menu bar, with the place where the bar keeps which of its menus is open.
 const BAR: &str = "viewr.menu_bar";

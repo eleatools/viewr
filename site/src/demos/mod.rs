@@ -17,6 +17,7 @@ mod dropdown;
 mod forms;
 mod look;
 mod messages;
+mod palette;
 mod parts;
 mod showing;
 mod structure;

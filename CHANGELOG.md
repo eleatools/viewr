@@ -2,6 +2,12 @@
 
 What changes for apps that use viewr, the newest version first. Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new second number (0.1 to 0.2) can need changes in your app, and a new third number does not.
 
+## Unreleased
+
+Apps made for 0.2.2 need no changes.
+
+- **Actions:** `Actions` declares what a window can do once: keys do it, menus show it with its keys and tick, and a palette lets the user find it by typing. Its width is the size `palette_width`.
+
 ## 0.2.2 (2026-12-30)
 
 Apps made for 0.2.1 need no changes.

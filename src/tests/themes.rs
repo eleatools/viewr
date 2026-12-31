@@ -220,6 +220,11 @@ fn looks(theme: &Theme) -> String {
         popover(ui, &r, |ui| ui.set_width(ui.available_width()));
     };
     let dialog = |ui: &mut Ui| _ = Dialog::new("Dialog").detail("line\n".repeat(99)).show(ui);
+    let palette = |ui: &mut Ui| {
+        let actions = Actions::new(ui, (0..99).map(|n| Action::new(n, n.to_string()).group("Group")));
+        actions.open(ui);
+        actions.show(ui);
+    };
     // Where the first component is in every style.
     let at = pos2(40.0, 50.0);
     let first = pos2(20.0, 15.0);
@@ -233,6 +238,7 @@ fn looks(theme: &Theme) -> String {
         run(vec![], &page),
         run(vec![], &parts),
         run(vec![], &dialog),
+        run(vec![], &palette),
     ]
     .concat()
 }
@@ -245,6 +251,7 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         list_height: _,
         tooltip_width: _,
         dialog_width: _,
+        palette_width: _,
         detail_height: _,
         sidebar_width: _,
         notice_width: _,
@@ -258,11 +265,12 @@ fn every_size_and_every_part_of_a_style_makes_a_difference() {
         popover_width: _,
         pattern: _,
     } = Sizes::DEFAULT;
-    let sizes: [Change<Sizes>; 16] = [
+    let sizes: [Change<Sizes>; 17] = [
         ("menu_width", |s| s.menu_width = 250.0),
         ("list_height", |s| s.list_height = 200.0),
         ("tooltip_width", |s| s.tooltip_width = 200.0),
         ("dialog_width", |s| s.dialog_width = 300.0),
+        ("palette_width", |s| s.palette_width = 300.0),
         ("detail_height", |s| s.detail_height = 90.0),
         ("sidebar_width", |s| s.sidebar_width = 130.0),
         ("notice_width", |s| s.notice_width = 200.0),
@@ -342,6 +350,7 @@ fn sizes_that_are_no_use_do_not_stop_the_program() {
                 list_height: bad,
                 tooltip_width: bad,
                 dialog_width: bad,
+                palette_width: bad,
                 detail_height: bad,
                 sidebar_width: bad,
                 notice_width: bad,

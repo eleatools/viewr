@@ -63,6 +63,9 @@ fn odd_widths_do_not_stop_the_program() {
                 Grid::new().min_width(odd).show(ui, |grid| grid.cell(|ui| ui.label("Cell")));
                 Table::new(&columns).height(odd).show(ui, 100, |row| row.text("Text"));
                 Dialog::new("Dialog").width(odd).show(ui);
+                let actions = Actions::new(ui, [Action::new(1, "Action")]).width(odd);
+                actions.open(ui);
+                actions.show(ui);
             });
         }
     }
