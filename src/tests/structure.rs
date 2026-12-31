@@ -85,6 +85,36 @@ fn a_dropdown_is_searched_by_typing_and_starts_afresh() {
 }
 
 #[test]
+fn a_dropdown_marks_what_was_typed_in_the_options_it_found() {
+    let ctx = with(Theme::default());
+    let options = ["Lisbon", "İstanbul is", "ÉLÉE", "New York"];
+    let mut value = "Lisbon";
+    let mut run = |events| {
+        let mut rect = Rect::NOTHING;
+        let shapes = frame(&ctx, events, |ui| {
+            rect = Dropdown::new(&mut value, &options, |s| s.to_string()).search("Search").width(200.0).show(ui).rect;
+        });
+        (rect, marks(&shapes))
+    };
+    let at = run(vec![]).0.center();
+    run(button(at, true));
+    run(button(at, false));
+    run(vec![]);
+    assert_eq!(run(vec![]).1, [], "nothing was typed");
+    let mut typed = |text: &str| {
+        run(vec![Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND }]);
+        run(vec![Event::Text(text.into())]);
+        run(vec![]).1
+    };
+    let marked = |text: &str, parts: &[&str]| (text.to_owned(), parts.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+    // The field with the chosen option has no marks, only the rows.
+    assert_eq!(typed(" IS "), [marked("Lisbon", &["is"]), marked("İstanbul is", &["is"])]);
+    assert_eq!(typed("élé"), [marked("ÉLÉE", &["ÉLÉ"])]);
+    assert_eq!(typed("w y"), [marked("New York", &["w Y"])], "spaces count, as they do in the search");
+    assert_eq!(typed("nowhere"), []);
+}
+
+#[test]
 fn a_range_has_two_handles_that_do_not_pass_each_other() {
     let ctx = with(Theme::default());
     let (mut low, mut high) = (2, 8);

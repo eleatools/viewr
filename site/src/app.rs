@@ -136,7 +136,11 @@ impl Site {
                 ui.add_space(theme(ui).gap());
                 ui.weak(name);
             }
-            List::new(&mut self.shown, &these, |s| s.name().into()).show(ui);
+            let marked = |s: &Shown| {
+                let name = s.name().to_ascii_lowercase();
+                name.match_indices(&find).map(|(at, part)| at..at + part.len()).collect()
+            };
+            List::new(&mut self.shown, &these, |s| s.name().into()).highlight(marked).show(ui);
         }
     }
 

@@ -146,6 +146,7 @@ fn text_is_readable_in_every_theme() {
                 let wash = t.highlight(p.accent);
                 check(format!("{name} marked text on the {what}"), p.text, ground.blend(wash));
                 check(format!("{name} marked text in a chosen row on the {what}"), p.text, ground.blend(wash).blend(wash));
+                check(format!("{name} marked text in a danger row on the {what}"), p.text, ground.blend(t.faint(p.error)).blend(wash));
             }
             for lit in [0.0, 1.0] {
                 let (fill, _, text) = held_colors(&t, lit);

@@ -3,7 +3,7 @@
 use super::visible::{ELLIPSIS, end, moved, visible_text};
 use crate::theme::{Overrides, THICK, Theme, theme};
 use egui::{
-    FontSelection, Galley, Label, Response, Role, Stroke, TextFormat, Ui, WidgetInfo, WidgetText,
+    Color32, FontSelection, Galley, Label, Response, Role, Stroke, TextFormat, Ui, WidgetInfo, WidgetText,
     epaint::text::Row,
     text::{ByteIndex, LayoutJob, LayoutSection, TextWrapping},
 };
@@ -54,7 +54,7 @@ impl Highlight {
                 return ui.add(Label::new(job(ui, text, &parts, t)));
             }
             let whole = text.text().to_owned();
-            let line = one_line(ui, text, &parts, t, ui.available_width());
+            let line = one_line(ui, text, &parts, t, ui.available_width(), None);
             let cut = line.text() != whole;
             let r = ui.add(Label::new(line).show_tooltip_when_elided(false));
             if cut {
@@ -74,14 +74,19 @@ impl Highlight {
     /// # }
     /// ```
     pub fn layout(self, ui: &Ui, width: f32) -> Arc<Galley> {
-        one_line(ui, self.text, &self.parts, &self.over.on(theme(ui)), width)
+        one_line(ui, self.text, &self.parts, &self.over.on(theme(ui)), width, None)
     }
+}
+
+/// Text of a component on one line, with these parts marked. They have the colour of text, as others would be hard to read on a mark.
+pub(super) fn marked_line(ui: &Ui, t: &Theme, text: String, parts: &[Range<usize>], color: Color32, width: f32) -> Arc<Galley> {
+    one_line(ui, LayoutJob::simple_singleline(text, t.text_font(), color).into(), parts, t, width, Some(t.palette.text))
 }
 
 /// The text with its parts marked.
 fn job(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme) -> LayoutJob {
     let mut job = plain_job(ui, text);
-    mark(&mut job, parts, t);
+    mark(&mut job, parts, t, None);
     job
 }
 
@@ -89,8 +94,9 @@ fn plain_job(ui: &Ui, text: WidgetText) -> LayoutJob {
     Arc::unwrap_or_clone(text.into_layout_job(ui.style(), FontSelection::Default, ui.text_valign()))
 }
 
-/// The same on one line that is no wider than this, with a mark for what would not be seen.
-fn one_line(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme, width: f32) -> Arc<Galley> {
+/// The same on one line that is no wider than this, with a mark for what would not be seen. `ink` is the colour of the marked text,
+/// which keeps its own without it.
+fn one_line(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme, width: f32, ink: Option<Color32>) -> Arc<Galley> {
     let (mut plain, width) = (plain_job(ui, text), width.max(0.0));
     let mut parts = joined(&plain.text, parts);
     let smallest = plain.sections.iter().map(|section| section.format.font_id.size).reduce(f32::min);
@@ -108,7 +114,7 @@ fn one_line(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme, width:
     }
     let mut whole = plain.clone();
     whole.wrap = TextWrapping::truncate_at_width(width);
-    mark(&mut whole, &parts, t);
+    mark(&mut whole, &parts, t, ink);
     let line = ui.painter().layout_job(whole);
     let Some(row) = line.rows.first().filter(|row| line.elided && from_the_start(row, &plain.text)) else { return line };
     // egui gives the ellipsis the look of what is before it. It is to have that of what it hides.
@@ -120,7 +126,7 @@ fn one_line(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme, width:
     }
     cut(&mut plain, &mut parts, at);
     plain.wrap = TextWrapping::no_max_width();
-    mark(&mut plain, &parts, t);
+    mark(&mut plain, &parts, t, ink);
     let mut line = Arc::unwrap_or_clone(ui.painter().layout_job(plain));
     line.elided = true;
     Arc::new(line)
@@ -156,8 +162,8 @@ fn cut(job: &mut LayoutJob, parts: &mut Vec<Range<usize>>, at: usize) {
     }
 }
 
-/// Marks these parts of the text, whatever else they look like.
-fn mark(job: &mut LayoutJob, parts: &[Range<usize>], t: &Theme) {
+/// Marks these parts of the text, whatever else they look like, and gives them this colour if there is one.
+fn mark(job: &mut LayoutJob, parts: &[Range<usize>], t: &Theme, ink: Option<Color32>) {
     let parts = joined(&job.text, parts);
     for section in std::mem::take(&mut job.sections) {
         let (from, end) = (section.byte_range.start.0, section.byte_range.end.0);
@@ -166,6 +172,7 @@ fn mark(job: &mut LayoutJob, parts: &[Range<usize>], t: &Theme) {
             if marked {
                 let color = t.palette.accent;
                 format = TextFormat { background: t.highlight(color), underline: Stroke::new(THICK, color), ..format };
+                format.color = ink.unwrap_or(format.color);
             }
             let leading_space = if range.start == from { section.leading_space } else { 0.0 };
             let byte_range = ByteIndex(range.start)..ByteIndex(range.end);

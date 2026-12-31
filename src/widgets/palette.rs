@@ -3,10 +3,12 @@
 use super::{
     Action, Actions, TextInput,
     dialog::pressed,
+    highlight::marked_line,
     list::{current, height, rows, walk},
     marks::tick,
     menu::{AFTER_TICK, BEFORE_KEYS, PAD, TICK_AT},
     one_line,
+    search::{lower, places},
 };
 use crate::theme::{Body, Theme, carry, margin, theme};
 use egui::{
@@ -171,6 +173,7 @@ fn contents<T>(ui: &mut Ui, t: &Theme, actions: &Actions<T>, state: &mut State, 
     }
     let high = height(t, found.len()).max(t.control_height());
     let columns = Columns::new(ui, t, all);
+    let typed = lower(&state.text);
     ScrollArea::vertical().id_salt("found").auto_shrink([false, true]).max_height(seen).show(ui, |ui| {
         let (rect, list) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
         list.widget_info(|| WidgetInfo::new(Role::ListBox));
@@ -191,7 +194,7 @@ fn contents<T>(ui: &mut Ui, t: &Theme, actions: &Actions<T>, state: &mut State, 
             if state.at == i {
                 current(ui, field.id, r.id, i);
             }
-            columns.row(ui, t, action, place, state.at == i || (action.enabled && r.hovered()));
+            columns.row(ui, t, action, &typed, place, state.at == i || (action.enabled && r.hovered()));
             if r.clicked() {
                 picked = Some(found[i]);
             }
@@ -203,11 +206,11 @@ fn contents<T>(ui: &mut Ui, t: &Theme, actions: &Actions<T>, state: &mut State, 
 /// The places of the actions that have every word of the text in their group or their own text. Those whose text starts with it
 /// come first, then those with a word that does.
 fn find<T>(all: &[Action<T>], text: &str) -> Vec<usize> {
-    let text = text.trim().to_lowercase();
+    let text = lower(text.trim());
     let mut found: Vec<(u8, usize)> = vec![];
     for (at, action) in all.iter().enumerate() {
-        let label = action.label.to_lowercase();
-        let whole = format!("{} {label}", action.group.to_lowercase());
+        let label = lower(&action.label);
+        let whole = format!("{} {label}", lower(&action.group));
         if text.split_whitespace().all(|word| whole.contains(word)) {
             let rank = if label.starts_with(&text) {
                 0
@@ -243,7 +246,8 @@ impl Columns {
         Self { group, after, ticks: all.iter().any(|action| action.checked.is_some()) }
     }
 
-    fn row<T>(&self, ui: &Ui, t: &Theme, action: &Action<T>, row: Rect, here: bool) {
+    /// Draws an action, with the words that were typed marked.
+    fn row<T>(&self, ui: &Ui, t: &Theme, action: &Action<T>, typed: &str, row: Rect, here: bool) {
         let p = &t.palette;
         let mut painter = ui.painter().clone();
         if here {
@@ -256,7 +260,8 @@ impl Columns {
         // Secondary text would be hard to read on the highlight.
         let (color, quiet) = (if action.danger { p.error } else { p.text }, if here { p.text } else { p.muted });
         let write = |text: String, color, left: f32, width: f32| {
-            let text = one_line(ui, text, t.text_font(), color, width);
+            let parts = places(&text, typed.split_whitespace());
+            let text = marked_line(ui, t, text, &parts, color, width);
             let size: Vec2 = text.size();
             painter.galley(pos2(left, row.center().y - size.y / 2.0), text, color);
         };

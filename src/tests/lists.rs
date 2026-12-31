@@ -200,3 +200,29 @@ fn a_long_list_keeps_its_width() {
     assert_eq!(widths[10], widths[39]);
     assert!(widths[39] < 260.0, "{}", widths[39]);
 }
+
+#[test]
+fn a_list_marks_the_parts_its_app_gives_also_in_a_row_that_is_dragged() {
+    let ctx = with(Theme::default());
+    let mut value = "Inbox";
+    let mut moved = None;
+    let mut run = |events| {
+        let mut rect = Rect::NOTHING;
+        let shapes = frame(&ctx, events, |ui| {
+            let list = List::new(&mut value, &["Inbox", "Sent", "été 👍"], |s| s.to_string()).width(200.0).reorder(&mut moved);
+            // Parts that are not in the text, or start inside a character, are the app's mistake but no reason to stop.
+            let parts = |s: &&str| if s.starts_with('I') { vec![2..5, 0..1] } else { s.find('é').map_or(vec![], |_| vec![1..2, 90..99]) };
+            rect = list.highlight(parts).show(ui).rect;
+        });
+        (rect, marks(&shapes))
+    };
+    let expected = [("Inbox".into(), vec!["I".into(), "box".into()]), ("été 👍".into(), vec!["é".into()])];
+    let (rect, marks) = run(vec![]);
+    assert_eq!(marks, expected);
+    let first = pos2(rect.center().x, rect.top() + 5.0);
+    run(button(first, true));
+    run(vec![Event::PointerMoved(first + vec2(0.0, 40.0))]);
+    let (_, mut marks) = run(vec![]);
+    marks.sort();
+    assert_eq!(marks, expected);
+}

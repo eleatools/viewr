@@ -366,3 +366,35 @@ fn keys_are_written_as_the_system_has_them() {
         assert!(keys.iter().any(|keys| find(&texts, keys).is_some()), "{texts:?}");
     }
 }
+
+#[test]
+fn the_palette_marks_each_word_that_was_typed() {
+    let mut app = App::new();
+    app.open();
+    assert_eq!(marks(&app.shapes), [], "nothing was typed");
+    app.write("  FI sa ");
+    let p = Theme::default().palette;
+    let mark = |text: &str, part: &str| (text.to_owned(), vec![part.to_owned()]);
+    let expected = [mark("File", "Fi"), mark("Save", "Sa"), mark("File", "Fi"), mark("Save as…", "Sa")];
+    assert_eq!(marks(&app.shapes), expected, "in the group and in the text");
+
+    // The rest of an action that destroys something keeps its colour.
+    app.press(CTRL, Key::A);
+    app.write("ele");
+    assert_eq!(marks(&app.shapes), [mark("Delete", "ele")]);
+    let deletes = app.shapes.iter().filter_map(|s| if let Shape::Text(t) = &s.shape { Some(&t.galley.job) } else { None });
+    // Its keys are written the same, without a mark.
+    let delete = deletes.into_iter().find(|job| job.text == "Delete" && job.sections.len() > 1).unwrap();
+    assert_eq!(delete.sections.iter().map(|s| s.format.color).collect::<Vec<_>>(), [p.error, p.text, p.error]);
+}
+
+#[test]
+fn a_mark_shows_where_the_text_of_an_action_is_cut_off() {
+    let mut app = App::new();
+    app.actions = vec![Action::new("long", format!("{}needle", "word ".repeat(60))).group("Group")];
+    app.open();
+    app.write("needle");
+    let marks = marks(&app.shapes);
+    assert_eq!(marks.len(), 1);
+    assert_eq!(marks[0].1, ["…"]);
+}

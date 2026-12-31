@@ -64,6 +64,7 @@ mod palette;
 mod popup;
 mod progress;
 mod reorder;
+mod search;
 mod slider;
 mod split;
 mod status;

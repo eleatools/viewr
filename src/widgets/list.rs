@@ -1,13 +1,15 @@
 //! A list to pick one of.
 
 use super::{
-    Badge, Icon, Moved, one_line,
+    Badge, Icon, Moved,
+    highlight::marked_line,
     reorder::{Held, by_keys},
 };
 use crate::theme::{Overrides, Theme, usable};
 use egui::{
     Color32, EventFilter, Id, InputState, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
+use std::ops::Range;
 
 /// Space between two rows, beside the text of one and after its icon.
 const BETWEEN: f32 = 2.0;
@@ -38,6 +40,7 @@ pub struct List<'a, T> {
     name: Box<dyn Fn(&T) -> String + 'a>,
     icon: Of<'a, T, Icon>,
     badge: Of<'a, T, Option<Badge>>,
+    highlight: Of<'a, T, Vec<Range<usize>>>,
     width: Option<f32>,
     reorder: Option<&'a mut Option<Moved>>,
     pub(super) over: Overrides,
@@ -48,7 +51,17 @@ component!(['a, T: PartialEq + Clone] List<'a, T>);
 impl<'a, T: PartialEq + Clone> List<'a, T> {
     /// A list of `options`. `name` gives the text of each.
     pub fn new(value: &'a mut T, options: &'a [T], name: impl Fn(&T) -> String + 'a) -> Self {
-        Self { value, options, name: Box::new(name), icon: None, badge: None, width: None, reorder: None, over: Overrides::default() }
+        Self {
+            value,
+            options,
+            name: Box::new(name),
+            icon: None,
+            badge: None,
+            highlight: None,
+            width: None,
+            reorder: None,
+            over: Overrides::default(),
+        }
     }
     /// Puts an icon before the text of each.
     pub fn icon<I: Into<Icon>>(mut self, icon: impl Fn(&T) -> I + 'a) -> Self {
@@ -58,6 +71,11 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
     /// Puts a badge at the end of those that have one.
     pub fn badge(mut self, badge: impl Fn(&T) -> Option<Badge> + 'a) -> Self {
         self.badge = Some(Box::new(badge));
+        self
+    }
+    /// Marks parts of the text of each, such as what a search found, given as [`Highlight`](crate::Highlight) takes them.
+    pub fn highlight(mut self, parts: impl Fn(&T) -> Vec<Range<usize>> + 'a) -> Self {
+        self.highlight = Some(Box::new(parts));
         self
     }
     /// The width in points. Without it, the list takes the width there is.
@@ -87,7 +105,7 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
 
     /// Draws the list. The response is `changed` when another option was picked.
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Self { value, options, name, icon, badge, width, reorder, over } = self;
+        let Self { value, options, name, icon, badge, highlight, width, reorder, over } = self;
         over.show(ui, |ui, t| {
             let size = vec2(width.unwrap_or_else(|| ui.available_width()).max(1.0), height(t, options.len()));
             // One stop for Tab, however many rows there are.
@@ -134,7 +152,8 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
                 if let Some(badge) = badge.as_ref().and_then(|badge| badge(option)) {
                     right -= badge.place(ui, t, pos2(right, row.center().y), t.card_fill().blend(fill)) + t.scaled(PAD);
                 }
-                let text = one_line(ui, label.clone(), t.text_font(), t.palette.text, right - left);
+                let parts = highlight.as_ref().map(|parts| parts(option)).unwrap_or_default();
+                let text = marked_line(ui, t, label.clone(), &parts, t.palette.text, right - left);
                 ui.painter().galley(pos2(left, row.center().y - text.size().y / 2.0), text, t.palette.text);
                 if reorder.is_some() {
                     Held::start(ui, r.id, &click, i, &label);

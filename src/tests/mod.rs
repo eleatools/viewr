@@ -135,7 +135,7 @@ fn everything_more(ui: &mut Ui) {
     List::new(&mut choice, &[1, 2, 3], |n| n.to_string()).icon(|_| "★").badge(|n| (*n > 1).then(|| Badge::new("9"))).show(ui);
     Dropdown::new(&mut choice, &[1, 2, 3], |n| n.to_string()).search("Search").show(ui);
     let (mut closed, mut moved) = (None, None);
-    List::new(&mut choice, &[1, 2, 3], |n| n.to_string()).reorder(&mut moved).show(ui);
+    List::new(&mut choice, &[1, 2, 3], |n| n.to_string()).highlight(|_| vec![0..1]).reorder(&mut moved).show(ui);
     let tabs = Tabs::new(&mut choice, &[1, 2, 3], |n| "Tab".repeat(20 * n)).mark(|n| *n > 1);
     tabs.close(&mut closed).reorder(&mut moved).scroll().show(ui);
     RangeSlider::new(&mut n, &mut high, 0..=10).show(ui);
@@ -147,6 +147,16 @@ fn everything_more(ui: &mut Ui) {
     for split in [Split::columns("beside"), Split::rows("above").fixed()] {
         split.height(80.0).show(ui, |split| (0..3).for_each(|_| _ = split.pane(|ui| ui.label("Pane"))));
     }
+}
+
+/// Each text drawn that has marks, with what is marked in it.
+fn marks(shapes: &[ClippedShape]) -> Vec<(String, Vec<String>)> {
+    let drawn = shapes.iter().filter_map(|s| if let Shape::Text(t) = &s.shape { Some(&t.galley.job) } else { None });
+    let all = drawn.map(|job| {
+        let marked = job.sections.iter().filter(|s| !s.format.underline.is_empty());
+        (job.text.clone(), marked.map(|s| job.text[s.byte_range.start.0..s.byte_range.end.0].to_owned()).collect::<Vec<_>>())
+    });
+    all.filter(|(_, marked)| !marked.is_empty()).collect()
 }
 
 /// Every text drawn, with its place.

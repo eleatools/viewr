@@ -180,6 +180,8 @@ pub struct ListDemo {
     folder: &'static str,
     icon: bool,
     badge: bool,
+    /// Marked in the texts.
+    find: String,
     /// In the order the user puts them in.
     folders: Vec<&'static str>,
     reorder: bool,
@@ -192,7 +194,17 @@ impl Default for ListDemo {
     fn default() -> Self {
         let width = Length { on: true, points: 220.0 };
         let folders = FOLDERS.to_vec();
-        Self { folder: "Inbox", icon: true, badge: true, folders, reorder: true, disabled: false, width, own: Own::default() }
+        Self {
+            folder: "Inbox",
+            icon: true,
+            badge: true,
+            find: String::new(),
+            folders,
+            reorder: true,
+            disabled: false,
+            width,
+            own: Own::default(),
+        }
     }
 }
 
@@ -204,6 +216,10 @@ impl Demo for ListDemo {
         with!(list, code;
             self.icon => icon(|_| "★" => "|_| \"★\"");
             self.badge => badge(|f| (*f == "Inbox").then(|| Badge::new("3")) => "|f| (*f == \"Inbox\").then(|| Badge::new(\"3\"))");
+            !self.find.is_empty() => highlight(
+                |f| f.match_indices(&self.find).map(|(at, part)| at..at + part.len()).collect()
+                    => format!("|f| f.match_indices({:?}).map(|(at, part)| at..at + part.len()).collect()", self.find)
+            );
             self.width.on => width(self.width.points);
             self.reorder => reorder(&mut moved => "&mut moved");
         );
@@ -225,6 +241,7 @@ impl Demo for ListDemo {
     fn options(&mut self, ui: &mut Ui) {
         Switch::new(&mut self.icon, "Icons").show(ui);
         Switch::new(&mut self.badge, "Badge on the Inbox").show(ui);
+        text(ui, "Marked in the texts", &mut self.find);
         Switch::new(&mut self.reorder, "Rows can be dragged").show(ui);
         Switch::new(&mut self.disabled, "Disabled").show(ui);
         self.width.option(ui, "Its own width", 120.0..=400.0);
@@ -407,9 +424,10 @@ mod all {
                 width: Length { on: on(3), points: 220.0 },
                 own: Own::some(on(4)),
                 reorder: on(5),
+                find: some(on(6), "in"),
                 ..Self::default()
             };
-            each(6, make)
+            each(7, make)
         }
     }
     impl TabsDemo {
