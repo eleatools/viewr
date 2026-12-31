@@ -154,8 +154,9 @@ impl Theme {
     pub(crate) fn size(&self, which: impl Fn(&Sizes) -> f32) -> f32 {
         self.scaled(which(&self.sizes)).round()
     }
-    /// A length made for text of the usual size, beside text of this size.
-    pub(crate) fn scaled(&self, length: f32) -> f32 {
+    /// A length made for text of the usual size, 13.5 points, beside text of this size: what a component of your own draws with it grows
+    /// with the text like the others.
+    pub fn scaled(&self, length: f32) -> f32 {
         length * (self.text_size / TEXT_SIZE)
     }
     /// A length of the style, or this part of it when compact.

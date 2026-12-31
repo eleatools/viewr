@@ -6,10 +6,10 @@ use super::{
     marks::{ARROW_ROOM, arrow},
     one_line,
 };
-use crate::theme::{HAIRLINE, Overrides, Rows, THICK, Theme, mix, usable};
+use crate::theme::{HAIRLINE, Overrides, THICK, Theme, usable};
 use egui::{
-    Align, Color32, CursorIcon, Id, IdSalt, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui, UiBuilder,
-    UiKind, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, CursorIcon, Id, IdSalt, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Stroke, Ui, UiBuilder, UiKind,
+    Vec2, WidgetInfo, pos2, vec2,
 };
 use std::{cmp::Ordering, collections::BTreeSet};
 
@@ -24,10 +24,6 @@ const ROW: f32 = 4.0;
 const PAD: f32 = 12.0;
 /// The space between a heading and the middle of its arrow.
 const ARROW_AT: f32 = 9.0;
-/// How strongly every second row, the line under a row and the row under the pointer show.
-const STRIPE: f32 = 0.04;
-const RULE: f32 = 0.6;
-const LIT: f32 = 0.06;
 /// Room around a cell for the line that shows that something in it has the keyboard.
 const FOCUS_ROOM: Vec2 = vec2(4.0, 2.0);
 
@@ -308,7 +304,10 @@ impl<'a> Table<'a> {
                 let chosen = self.select.has(i);
                 let lit = focus.is_some() && ui.rect_contains_pointer(rect);
                 let edge = range.is_some_and(|r| r.at == i) && focus.as_ref().is_some_and(Response::has_focus);
-                back(ui, t, rect, i, chosen, lit, edge);
+                ui.painter().add(t.row(rect, i, chosen, lit));
+                if edge {
+                    ui.painter().add(t.row_ring(rect));
+                }
                 let mut cells = TableRow {
                     ui: &mut *ui,
                     t,
@@ -534,31 +533,6 @@ impl Select<'_> {
     }
 }
 
-/// What is behind the cells of a row.
-fn back(ui: &Ui, t: &Theme, rect: Rect, index: usize, chosen: bool, lit: bool, focus: bool) {
-    let (p, painter) = (&t.palette, ui.painter());
-    match t.style.rows {
-        Rows::Stripes if index % 2 == 1 => {
-            painter.add(Shape::rect_filled(rect, 0.0, p.text.gamma_multiply(STRIPE)));
-        }
-        Rows::Lines => {
-            painter.hline(rect.x_range(), rect.bottom() - HAIRLINE / 2.0, Stroke::new(HAIRLINE, mix(t.card_fill(), p.line, RULE)));
-        }
-        _ => {}
-    }
-    if chosen || lit || focus {
-        let fill = if chosen {
-            t.highlight(p.accent)
-        } else if !lit {
-            Color32::TRANSPARENT
-        } else {
-            p.text.gamma_multiply(LIT * t.style.hover)
-        };
-        let edge = if focus { t.ring() } else { Stroke::NONE };
-        painter.add(t.surface(rect.shrink2(vec2(0.0, 1.0)), t.style.corner, fill, edge));
-    }
-}
-
 /// Space between the edge of a cell and its contents.
 fn pad(t: &Theme) -> f32 {
     t.padding().x.min(t.scaled(PAD))
@@ -609,7 +583,7 @@ impl TableRow<'_> {
 
     /// The same with a mark before the text.
     #[cfg(feature = "file-picker")]
-    pub(super) fn marked(&mut self, text: String, mark: fn(&Theme, egui::Pos2, Color32) -> Shape) {
+    pub(super) fn marked(&mut self, text: String, mark: fn(&Theme, egui::Pos2, Color32) -> egui::Shape) {
         let (lane, before) = (self.lanes.get(self.next).copied(), self.t.scaled(super::marks::MARK_ROOM));
         let left = lane.map_or(self.rect.right(), |l| l.0) + pad(self.t);
         let clip = self.rect.with_max_x(lane.map_or(left, |l| l.1)).intersect(self.ui.clip_rect());

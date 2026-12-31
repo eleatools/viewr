@@ -74,6 +74,8 @@ With `follow_system`, the app has a light and a dark theme and changes between t
 - **The window:** `Page` `Sidebar` `StatusBar`, and a `TitleBar` of your own in place of the system's
 - **Files:** a `FilePicker`
 
+Components of your own can look like the rest: the theme draws bodies, rows and the line around what has the keyboard, and `visible_text` keeps text from outside from hiding anything.
+
 viewr brings no icons: an `Icon` is a character, an image or a drawing of yours.
 
 egui's own widgets take the theme's colours, corners, spacing and fonts.

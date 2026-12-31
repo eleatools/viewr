@@ -1,6 +1,7 @@
-//! Text from outside.
+//! What components of an app's own are drawn with, and text from outside.
 
 use super::*;
+use egui::{Sense, Stroke, Vec2};
 use std::time::{Duration, Instant};
 
 /// What would not be seen, or would turn the text around, one of each kind.
@@ -80,4 +81,78 @@ fn very_long_text_is_drawn_as_far_as_it_is_seen() {
         let line = Highlight::new("e".to_owned() + &"\u{301}".repeat(5000), []).layout(ui, 50.0);
         assert!(line.text().ends_with('…'), "it says that there is more");
     });
+}
+
+#[test]
+fn a_row_of_ones_own_looks_like_that_of_a_table() {
+    let flat = |shape: Shape| {
+        fn walk(shape: Shape, out: &mut Vec<Shape>) {
+            match shape {
+                Shape::Vec(all) => all.into_iter().for_each(|s| walk(s, out)),
+                Shape::Noop => {}
+                shape => out.push(shape),
+            }
+        }
+        let mut out = vec![];
+        walk(shape, &mut out);
+        out
+    };
+    for style in Style::ALL {
+        let t = Theme::new(style, Palette::TEAL_DARK);
+        let ctx = with(t.clone());
+        let mut rects = [Rect::NOTHING; 3];
+        let mut chosen = Some(1);
+        let mut run = |events| {
+            frame(&ctx, events, |ui| {
+                Table::new(&[Column::new("Column")]).select(&mut chosen).show(ui, 3, |row| {
+                    let cell = row.cell(|ui| ui.max_rect());
+                    rects[row.index()] = cell;
+                });
+            })
+        };
+        run(vec![]);
+        let shapes = run(vec![]);
+        let drawn: Vec<Shape> = shapes.into_iter().flat_map(|s| flat(s.shape)).collect();
+        for (i, cell) in rects.into_iter().enumerate() {
+            let row = Rect::from_x_y_ranges(0.0..=600.0, cell.y_range());
+            for shape in flat(t.row(row, i, chosen == Some(i), false)) {
+                let same = |other: &&Shape| {
+                    let (a, b) = (shape.visual_bounding_rect(), other.visual_bounding_rect());
+                    std::mem::discriminant(&shape) == std::mem::discriminant(*other) && (a.center().y - b.center().y).abs() < 1.5
+                };
+                assert!(drawn.iter().any(|other| same(&other)), "{} row {i}: {shape:?}", t.style.name);
+            }
+        }
+        // Each state can be told from the others, and nothing is drawn for a plain row in between.
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(100.0, 30.0));
+        let looks =
+            [(false, false), (false, true), (true, false)].map(|(chosen, over)| format!("{:?}", flat(t.row(rect, 0, chosen, over))));
+        assert!(looks[0] != looks[1] && looks[1] != looks[2] && looks[0] != looks[2], "{}", t.style.name);
+    }
+}
+
+#[test]
+fn odd_places_and_sizes_do_not_stop_the_program() {
+    let odd = [f32::NAN, f32::INFINITY, -5.0, 0.0, 1e30];
+    let ctx = with(Theme::default());
+    let mut out = ctx.run_ui(RawInput::default(), |ui| {
+        let t = theme(ui);
+        assert_eq!((t.scaled(10.0), t.ring().color), (10.0, t.palette.accent));
+        ui.allocate_exact_size(Vec2::splat(10.0), Sense::hover());
+        for size in odd {
+            for status in [Status::Info, Status::Ok, Status::Warn, Status::Error] {
+                ui.painter().add(status.symbol(pos2(20.0, 20.0), size, status.color(&t)));
+            }
+        }
+        for size in [-5.0, 0.0, 1e6] {
+            let rect = Rect::from_min_size(Pos2::ZERO, Vec2::splat(size));
+            ui.painter().add(t.row(rect, usize::MAX, true, true));
+            ui.painter().add(t.surface(rect, size, Color32::RED, Stroke::new(1.0, Color32::RED)));
+        }
+    });
+    let shapes = std::mem::take(&mut out.shapes);
+    out.textures_delta.clear();
+    ctx.tessellate(shapes, 1.0);
+    let big = Theme::default().text_size(27.0);
+    assert_eq!(big.scaled(10.0), 20.0, "with the text");
 }

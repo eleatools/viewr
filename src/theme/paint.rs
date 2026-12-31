@@ -1,7 +1,7 @@
 //! The shapes components share, and egui's own widgets in the theme's colours.
 
-use super::{Field, Theme, mix};
-use egui::{Color32, CornerRadius, FontId, Id, Margin, Painter, Rect, Shape, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2};
+use super::{Field, Rows, Theme, mix};
+use egui::{Color32, CornerRadius, FontId, Id, Margin, Painter, Rect, Shape, Stroke, StrokeKind, TextStyle, Ui, Vec2, pos2, vec2};
 
 /// The thinnest line, and one that is to stand out.
 pub(crate) const HAIRLINE: f32 = 1.0;
@@ -33,6 +33,12 @@ const LIST_BLUR: u8 = 8;
 const DIALOG_BLUR: u8 = 24;
 /// How far a card without a border moves from the panel's colour to the raised one.
 const CARD_FILL: f32 = 0.6;
+/// How strongly every second row, the line under a row and the row under the pointer show.
+const STRIPE: f32 = 0.04;
+const RULE: f32 = 0.6;
+const LIT: f32 = 0.06;
+/// Space around the body of a row.
+const ROW_IN: Vec2 = vec2(0.0, 1.0);
 /// The space between a component and the line that shows it has the keyboard.
 const FOCUS_ROOM: f32 = 3.0;
 /// The tab on the top edge of a card: where it starts and ends, and its height.
@@ -259,8 +265,8 @@ impl Theme {
         egui::Shadow { offset: [0, (blur / 4) as i8], blur, spread: 0, color }
     }
 
-    /// The line around what has the keyboard.
-    pub(crate) fn ring(&self) -> Stroke {
+    /// The line around what has the keyboard, for [`surface`](Self::surface).
+    pub fn ring(&self) -> Stroke {
         Stroke::new(self.style.focus, self.palette.accent)
     }
 
@@ -271,6 +277,48 @@ impl Theme {
     /// The same, less strong.
     pub(crate) fn faint(&self, color: Color32) -> Color32 {
         color.gamma_multiply(self.style.highlight * FAINT)
+    }
+
+    /// What is behind a row of data, as [`Table`](crate::Table) draws it: the stripes or lines of the style, by the place of the row, and
+    /// whether it is chosen or under the pointer.
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui, names: &[String], chosen: &mut usize) {
+    /// let t = viewr::theme(ui);
+    /// for (i, name) in names.iter().enumerate() {
+    ///     let size = egui::vec2(ui.available_width(), t.control_height());
+    ///     let (rect, r) = ui.allocate_exact_size(size, egui::Sense::click());
+    ///     ui.painter().add(t.row(rect, i, *chosen == i, r.hovered()));
+    ///     ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, name, t.text_font(), t.palette.text);
+    ///     if r.clicked() {
+    ///         *chosen = i;
+    ///     }
+    /// }
+    /// # }
+    /// ```
+    pub fn row(&self, rect: Rect, index: usize, chosen: bool, hovered: bool) -> Shape {
+        let p = &self.palette;
+        let ground = match self.style.rows {
+            Rows::Stripes if index % 2 == 1 => Shape::rect_filled(rect, 0.0, p.text.gamma_multiply(STRIPE)),
+            Rows::Lines => {
+                let line = Stroke::new(HAIRLINE, mix(self.card_fill(), p.line, RULE));
+                Shape::hline(rect.x_range(), rect.bottom() - HAIRLINE / 2.0, line)
+            }
+            _ => Shape::Noop,
+        };
+        let fill = if chosen {
+            self.highlight(p.accent)
+        } else if hovered {
+            p.text.gamma_multiply(LIT * self.style.hover)
+        } else {
+            return ground;
+        };
+        Shape::Vec(vec![ground, self.surface(rect.shrink2(ROW_IN), self.style.corner, fill, Stroke::NONE)])
+    }
+
+    /// The line around a row that has the keyboard.
+    pub(crate) fn row_ring(&self, rect: Rect) -> Shape {
+        self.surface(rect.shrink2(ROW_IN), self.style.corner, Color32::TRANSPARENT, self.ring())
     }
 
     /// How strongly a component is lit, on the way there and back, `over` being whether the pointer is over it.

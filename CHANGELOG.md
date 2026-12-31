@@ -9,6 +9,7 @@ Apps made for 0.2.3 need no changes.
 - **Text:** `Highlight` marks parts of a text, such as what a search found.
 - **Text from outside:** on one line, a dot shows each character that would not be seen or would turn the text around, so that no file or message passes for another. `visible_text` does the same for text that you draw yourself. Very long text no longer slows a frame down.
 - **Tables:** with `key`, an open menu and a field in a cell stay with their item when rows come, go or are sorted.
+- **Components of your own:** `Theme::row` draws what is behind a row, `Theme::ring` is the line around what has the keyboard, `Theme::scaled` makes a length grow with the text, and `Status::symbol` draws the symbol of a status.
 
 ## 0.2.3 (2026-12-31)
 
