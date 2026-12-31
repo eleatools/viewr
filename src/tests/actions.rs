@@ -24,6 +24,13 @@ fn declared() -> Vec<Action<&'static str>> {
     ]
 }
 
+/// The default theme, with keys written the same way wherever the tests run: a Mac has its own.
+fn on(os: OperatingSystem) -> Context {
+    let ctx = with(Theme::default());
+    ctx.set_os(os);
+    ctx
+}
+
 /// A window with a field, a button and the actions.
 struct App {
     ctx: Context,
@@ -35,7 +42,7 @@ struct App {
 
 impl App {
     fn new() -> Self {
-        Self { ctx: with(Theme::default()), text: String::new(), actions: declared(), shapes: vec![], focus: None }
+        Self { ctx: on(OperatingSystem::Nix), text: String::new(), actions: declared(), shapes: vec![], focus: None }
     }
     /// Gives the keyboard to the field, or to the button.
     fn focused(field: bool) -> Self {
@@ -278,7 +285,7 @@ fn keys_that_are_held_down_neither_choose_nor_flicker() {
 
 #[test]
 fn a_menu_takes_all_from_the_declaration() {
-    let ctx = with(Theme::default());
+    let ctx = on(OperatingSystem::Nix);
     let mut asked = None;
     let mut run = |events| {
         frame(&ctx, events, |ui| {
@@ -344,4 +351,18 @@ fn a_dialog_opened_from_the_palette_keeps_the_keyboard() {
     }
     run(vec![Event::Text("new".into())], false);
     assert_eq!((behind.as_str(), name.as_str()), ("", "new"));
+}
+
+#[test]
+fn keys_are_written_as_the_system_has_them() {
+    for (os, keys) in [(OperatingSystem::Windows, vec!["Ctrl+S"]), (OperatingSystem::Mac, vec!["⌘S", "Cmd+S"])] {
+        let ctx = on(os);
+        let shapes = frame(&ctx, vec![], |ui| {
+            let mut actions = Actions::new(ui, declared());
+            actions.item(ui, "save");
+            actions.show(ui);
+        });
+        let texts = texts(&shapes);
+        assert!(keys.iter().any(|keys| find(&texts, keys).is_some()), "{texts:?}");
+    }
 }
