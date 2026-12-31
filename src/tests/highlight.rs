@@ -185,3 +185,48 @@ fn text_laid_out_for_a_component_of_ones_own_has_its_theme() {
         );
     });
 }
+
+#[test]
+fn text_from_right_to_left_keeps_to_the_width() {
+    let ctx = with(Theme::default());
+    for text in ["المرفأ مغلق اليوم بسبب الرياح القوية", "שלום abc 👍 עולם גדול ויפה מאוד", "·م·م·…مiW·éم··👍 wide words after it"]
+    {
+        frame(&ctx, vec![], |ui| {
+            for width in [20.0, 60.0, 90.0, 130.0] {
+                for parts in [vec![], vec![0..9], vec![20..text.len()], vec![0..text.len()]] {
+                    let line = Highlight::new(text, parts.clone()).layout(ui, width);
+                    assert!(line.elided && line.size().x <= width + 1.0, "{} in {width}: {text} {parts:?}", line.size().x);
+                }
+            }
+        });
+    }
+}
+
+#[test]
+fn random_text_and_parts_do_not_stop_the_program() {
+    // The same numbers in every run, so that a failure can be found again.
+    let mut seed = 2_463_534_242_u32;
+    let mut random = |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        seed as usize % below
+    };
+    let chars: Vec<char> = "aW \n\t\0é👍\u{200D}\u{301}\u{202E}\u{AD}م你·…\u{FFFF}".chars().collect();
+    let widths = [f32::NAN, f32::INFINITY, -1.0, 0.0, 0.3, 20.0, 90.0, 300.0];
+    let ctx = with(Theme::default());
+    for _ in 0..2000 {
+        let text: String = (0..random(80)).map(|_| chars[random(chars.len())]).collect();
+        let parts: Vec<_> = (0..random(5)).map(|_| random(text.len() + 4)..random(text.len() + 4)).collect();
+        let width = widths[random(widths.len())];
+        frame(&ctx, vec![], |ui| {
+            let highlight = Highlight::new(text.as_str(), parts.clone());
+            let line = highlight.clone().layout(ui, width);
+            pieces(&line.job);
+            assert_eq!(visible_text(line.text()), line.text());
+            assert!(width.is_nan() || width < 20.0 || line.size().x < width + 2.0, "{} in {width}: {text:?} {parts:?}", line.size().x);
+            highlight.clone().show(ui);
+            highlight.truncate().show(ui);
+        });
+    }
+}

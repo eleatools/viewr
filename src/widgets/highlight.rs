@@ -4,6 +4,7 @@ use super::visible::{ELLIPSIS, end, moved, visible_text};
 use crate::theme::{Overrides, THICK, Theme, theme};
 use egui::{
     FontSelection, Galley, Label, Response, Role, Stroke, TextFormat, Ui, WidgetInfo, WidgetText,
+    epaint::text::Row,
     text::{ByteIndex, LayoutJob, LayoutSection, TextWrapping},
 };
 use std::{borrow::Cow, ops::Range, sync::Arc};
@@ -109,7 +110,7 @@ fn one_line(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme, width:
     whole.wrap = TextWrapping::truncate_at_width(width);
     mark(&mut whole, &parts, t);
     let line = ui.painter().layout_job(whole);
-    let Some(row) = line.rows.first().filter(|_| line.elided) else { return line };
+    let Some(row) = line.rows.first().filter(|row| line.elided && from_the_start(row, &plain.text)) else { return line };
     // egui gives the ellipsis the look of what is before it. It is to have that of what it hides.
     let seen = row.char_count_excluding_newline().0.saturating_sub(1);
     let at = plain.text.char_indices().nth(seen).map_or(plain.text.len(), |(at, _)| at);
@@ -123,6 +124,17 @@ fn one_line(ui: &Ui, text: WidgetText, parts: &[Range<usize>], t: &Theme, width:
     let mut line = Arc::unwrap_or_clone(ui.painter().layout_job(plain));
     line.elided = true;
     Arc::new(line)
+}
+
+/// Whether a line that was cut off shows the start of its text. Of text that is written from right to left, egui shows another part.
+fn from_the_start(row: &Row, text: &str) -> bool {
+    let seen = &row.glyphs[..row.glyphs.len().saturating_sub(1)];
+    // A character that joins the one before it, such as an accent, is drawn as a part of that one.
+    let mut before = None;
+    seen.iter().zip(text.chars()).all(|(glyph, c)| {
+        let joins = before.replace(glyph.chr) == Some(glyph.chr);
+        glyph.chr == c || joins
+    })
 }
 
 /// Puts an ellipsis in place of the text from here on, which is marked when a part of that was. The parts are in their order.
