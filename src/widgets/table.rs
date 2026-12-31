@@ -8,8 +8,8 @@ use super::{
 };
 use crate::theme::{HAIRLINE, Overrides, Rows, THICK, Theme, mix, usable};
 use egui::{
-    Align, Color32, CursorIcon, Id, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui, UiBuilder, UiKind,
-    Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, CursorIcon, Id, IdSalt, Key, Layout, Modifiers, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui, UiBuilder,
+    UiKind, Vec2, WidgetInfo, pos2, vec2,
 };
 use std::{cmp::Ordering, collections::BTreeSet};
 
@@ -127,6 +127,7 @@ pub struct TableResponse {
 pub struct Table<'a> {
     columns: &'a [Column],
     id: Option<Id>,
+    key: Keys<'a>,
     sort: Option<&'a mut Option<Sort>>,
     select: Select<'a>,
     height: Option<f32>,
@@ -143,6 +144,7 @@ impl<'a> Table<'a> {
         Self {
             columns,
             id: None,
+            key: Keys(None),
             sort: None,
             select: Select::None,
             height: None,
@@ -155,6 +157,22 @@ impl<'a> Table<'a> {
     /// its place among the other components, and start afresh when something before it comes or goes.
     pub fn id(mut self, id: impl std::hash::Hash + std::fmt::Debug) -> Self {
         self.id = Some(Id::unique(("viewr.table.id", id)));
+        self
+    }
+    /// Knows each row by a key of its item, such as its number in a database, rather than by its place. An open menu and a field in a
+    /// cell then stay with their item when rows come, go or are sorted. No two rows may have the same key.
+    ///
+    /// ```
+    /// # struct Job { id: u64, name: String }
+    /// # fn draw(ui: &mut egui::Ui, columns: &[viewr::Column], jobs: &[Job]) {
+    /// viewr::Table::new(columns).key(|row| jobs[row].id).show(ui, jobs.len(), |row| {
+    ///     row.text(&jobs[row.index()].name);
+    ///     row.menu(|ui| _ = viewr::MenuItem::new("Stop").show(ui));
+    /// });
+    /// # }
+    /// ```
+    pub fn key<K: std::hash::Hash + std::fmt::Debug>(mut self, key: impl Fn(usize) -> K + 'a) -> Self {
+        self.key = Keys(Some(Box::new(move |row| IdSalt::new(key(row)))));
         self
     }
     /// Lets the user choose an order by clicking a heading. The table only shows it: sort the rows when the response says
@@ -285,7 +303,8 @@ impl<'a> Table<'a> {
             for i in at(seen.top())..=at(seen.bottom()).min(count - 1) {
                 let rect = Rect::from_min_size(pos2(ui.max_rect().left(), y(i)), vec2(width, step));
                 // It takes clicks but not the keyboard, or Tab would stop at every row.
-                let r = ui.interact(rect, id.with(("row", i)), Sense::CLICK);
+                let own = self.key.of(id, i);
+                let r = ui.interact(rect, own, Sense::CLICK);
                 let chosen = self.select.has(i);
                 let lit = focus.is_some() && ui.rect_contains_pointer(rect);
                 let edge = range.is_some_and(|r| r.at == i) && focus.as_ref().is_some_and(Response::has_focus);
@@ -293,7 +312,7 @@ impl<'a> Table<'a> {
                 let mut cells = TableRow {
                     ui: &mut *ui,
                     t,
-                    id,
+                    id: own,
                     index: i,
                     rect,
                     lanes: &lanes,
@@ -417,6 +436,22 @@ impl<'a> Table<'a> {
             }
         }
         sorted
+    }
+}
+
+/// What the rows are known by, if not by their place.
+struct Keys<'a>(Option<Box<dyn Fn(usize) -> IdSalt + 'a>>);
+
+impl Keys<'_> {
+    /// The id of a row in the table with this one.
+    fn of(&self, table: Id, row: usize) -> Id {
+        self.0.as_ref().map_or_else(|| table.with(("row", row)), |key| table.with("key").with_salt(key(row)))
+    }
+}
+
+impl std::fmt::Debug for Keys<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Keys").field(&self.0.is_some()).finish()
     }
 }
 
@@ -589,8 +624,8 @@ impl TableRow<'_> {
         let column = self.next;
         let (rect, right) = self.advance();
         let layout = if right { Layout::right_to_left(Align::Center) } else { Layout::left_to_right(Align::Center) };
-        // Named by its place in the table, so that a field keeps the keyboard while the rows scroll.
-        let inside = UiBuilder::new().scope_id(self.id.with(("cell", self.index, column))).max_rect(rect).layout(layout);
+        // Named by its row, so that a field keeps the keyboard while the rows scroll.
+        let inside = UiBuilder::new().scope_id(self.id.with(("cell", column))).max_rect(rect).layout(layout);
         let mut ui = self.ui.new_child(inside);
         // Room for the focus ring of what is inside.
         ui.shrink_clip_rect(rect.expand2(FOCUS_ROOM));

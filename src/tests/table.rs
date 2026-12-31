@@ -304,3 +304,54 @@ fn a_program_can_add_keys_to_a_table() {
     frame(&t.ctx, vec![], |ui| id = Table::new(&[]).show(ui, 3, |_| ()).id);
     assert_eq!(id, None, "there is nothing for the keyboard to do");
 }
+
+#[test]
+fn a_menu_and_a_field_stay_with_the_item_of_a_key() {
+    // Whether rows have a key, and on which item the menu is and the text lands once a row came above it.
+    for (keyed, stays) in [(true, 7), (false, 6)] {
+        for secondary in [true, false] {
+            let ctx = with(Theme::default());
+            let mut names: Vec<(u32, String)> = (5..9).map(|key| (key, String::new())).collect();
+            let run = |names: &mut Vec<(u32, String)>, events| {
+                let (mut open, mut at) = (None, Pos2::ZERO);
+                frame(&ctx, events, |ui| {
+                    let keys: Vec<u32> = names.iter().map(|(key, _)| *key).collect();
+                    let columns = [Column::new("Key"), Column::new("Name")];
+                    let mut table = Table::new(&columns);
+                    if keyed {
+                        table = table.key(|row| keys[row]);
+                    }
+                    table.show(ui, keys.len(), |row| {
+                        let (key, name) = &mut names[row.index()];
+                        let key = *key;
+                        row.text(key.to_string());
+                        let field = row.cell(|ui| TextInput::new(name).show(ui)).rect;
+                        if key == 7 {
+                            at = if secondary { pos2(40.0, field.center().y) } else { field.center() };
+                        }
+                        row.menu(|ui| {
+                            open = Some(key);
+                            MenuItem::new("Item").show(ui);
+                        });
+                    });
+                });
+                (open, at)
+            };
+            run(&mut names, vec![]);
+            let at = run(&mut names, vec![]).1;
+            let which = if secondary { PointerButton::Secondary } else { PointerButton::Primary };
+            for pressed in [true, false] {
+                let click = Event::PointerButton { pos: at, button: which, pressed, modifiers: Modifiers::NONE };
+                run(&mut names, vec![Event::PointerMoved(at), click]);
+            }
+            names.insert(0, (1, String::new()));
+            let (open, _) = run(&mut names, vec![Event::Text("a".into())]);
+            if secondary {
+                assert_eq!(open, Some(stays), "keyed: {keyed}");
+            } else {
+                let typed: Vec<u32> = names.iter().filter(|(_, name)| name == "a").map(|(key, _)| *key).collect();
+                assert_eq!(typed, [stays], "keyed: {keyed}");
+            }
+        }
+    }
+}

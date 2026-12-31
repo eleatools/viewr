@@ -7,6 +7,7 @@ What changes for apps that use viewr, the newest version first. Versions follow 
 Apps made for 0.2.3 need no changes.
 
 - **Text:** `Highlight` marks parts of a text, such as what a search found.
+- **Tables:** with `key`, an open menu and a field in a cell stay with their item when rows come, go or are sorted.
 
 ## 0.2.3 (2026-12-31)
 
