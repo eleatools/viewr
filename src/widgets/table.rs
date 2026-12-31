@@ -318,13 +318,18 @@ impl<'a> Table<'a> {
                     columns: self.columns,
                     next: 0,
                     name: None,
+                    texts: None,
                     aloud: edge,
                     response: r,
                     between,
                     indent: 0.0,
                 };
                 row(&mut cells);
-                let TableRow { name, response: r, .. } = cells;
+                let TableRow { name, texts, response: r, .. } = cells;
+                let name = match (name, texts) {
+                    (Some(name), Some(texts)) if edge => Some(format!("{name}, {texts}")),
+                    (name, texts) => name.or(texts),
+                };
                 r.widget_info(|| WidgetInfo::selected(Role::Row, ui.is_enabled(), chosen, name.as_deref().unwrap_or_default()));
                 if edge && let Some(keys) = &focus {
                     current(ui, keys.id, r.id, i);
@@ -548,9 +553,11 @@ pub struct TableRow<'a> {
     lanes: &'a [(f32, f32)],
     columns: &'a [Column],
     next: usize,
-    /// The first text, which names the row for a screen reader.
+    /// What the app calls the row for a screen reader.
     name: Option<String>,
-    /// Whether the keyboard is on this row, whose other texts are then a part of its name.
+    /// The first text, which names the row otherwise.
+    texts: Option<String>,
+    /// Whether the keyboard is on this row, whose other texts are then read out too.
     aloud: bool,
     response: Response,
     between: Vec2,
@@ -564,14 +571,30 @@ impl TableRow<'_> {
         self.index
     }
 
+    /// Names the row for a screen reader. Without it, that is the first [`text`](Self::text), so give a name when the first cell is a
+    /// [`cell`](Self::cell):
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui, columns: &[viewr::Column], files: &[String], found: std::ops::Range<usize>) {
+    /// viewr::Table::new(columns).show(ui, files.len(), |row| {
+    ///     let file = &files[row.index()];
+    ///     row.name(file);
+    ///     row.cell(|ui| viewr::Highlight::new(file, [found.clone()]).truncate().show(ui));
+    /// });
+    /// # }
+    /// ```
+    pub fn name(&mut self, name: impl Into<String>) {
+        self.name = Some(name.into());
+    }
+
     /// Fills a cell with text on one line. What does not fit ends in an ellipsis, and characters that would not be seen are
     /// [marked](crate::visible_text).
     pub fn text(&mut self, text: impl Into<String>) {
         let (rect, right) = self.advance();
         let text = text.into();
-        match &mut self.name {
-            None => self.name = Some(text.clone()),
-            Some(name) if self.aloud => *name = format!("{name}, {text}"),
+        match &mut self.texts {
+            None => self.texts = Some(text.clone()),
+            Some(texts) if self.aloud => *texts = format!("{texts}, {text}"),
             Some(_) => {}
         }
         let color = self.t.palette.text;

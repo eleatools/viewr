@@ -407,6 +407,7 @@ impl Parts {
                 let task = found[row.index()];
                 let lower = task.to_ascii_lowercase();
                 let parts = lower.match_indices(&find).map(|(at, part)| at..at + part.len());
+                row.name(task);
                 row.cell(|ui| Highlight::new(task, parts).truncate().show(ui));
             });
         }

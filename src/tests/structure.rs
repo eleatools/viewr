@@ -365,6 +365,54 @@ fn a_screen_reader_is_told_the_row_the_keyboard_is_on() {
 }
 
 #[test]
+fn a_row_can_be_given_a_name_for_a_screen_reader() {
+    let columns = [Column::new("Name"), Column::new("Size")];
+    // What the row with the keyboard is called, and the one below it.
+    let names = |cells: fn(&mut TableRow<'_>)| {
+        let mut selected = Some(1);
+        let down = vec![key(Key::Tab), vec![], key(Key::ArrowDown)];
+        let update = told(&with(Theme::default()), down, |ui| _ = Table::new(&columns).select(&mut selected).show(ui, 4, cells));
+        let rows = update.nodes.iter().filter(|(_, node)| node.role() == egui::accesskit::Role::Row);
+        let names: Vec<_> = rows.map(|(_, node)| node.label().unwrap_or_default().to_owned()).collect();
+        assert_eq!(names.len(), 4);
+        (names[2].clone(), names[3].clone())
+    };
+    let both = |now: &str, below: &str| (now.to_owned(), below.to_owned());
+    fn cell(row: &mut TableRow<'_>) {
+        let name = format!("r{}", row.index());
+        row.cell(|ui| Highlight::new(name, [0..1]).truncate().show(ui));
+    }
+    fn name(row: &mut TableRow<'_>) {
+        row.name(format!("r{}", row.index()));
+    }
+
+    let unnamed = names(|row| {
+        cell(row);
+        row.text("size");
+    });
+    assert_eq!(unnamed, both("size", "size"), "without a name");
+    let named = names(|row| {
+        name(row);
+        cell(row);
+        row.text("size");
+    });
+    assert_eq!(named, both("r2, size", "r3"));
+    let after = names(|row| {
+        cell(row);
+        row.text("size");
+        row.name("another");
+        name(row);
+    });
+    assert_eq!(after, named, "in any order, and the last name counts");
+    let cells_only = names(|row| {
+        name(row);
+        cell(row);
+    });
+    assert_eq!(cells_only, both("r2", "r3"));
+    assert_eq!(names(|row| row.name("")), both("", ""));
+}
+
+#[test]
 fn a_screen_reader_is_told_which_row_it_is_of_how_many() {
     let events = || vec![key(Key::Tab), vec![], key(Key::ArrowDown)];
     let place = |update: egui::accesskit::TreeUpdate| {
