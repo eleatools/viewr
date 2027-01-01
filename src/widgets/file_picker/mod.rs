@@ -9,7 +9,7 @@ use super::{
     Button, Checkbox, Column, Dialog, Dropdown, Sort, Status, Table, TextInput,
     dialog::{Answer, pressed},
     marks::{file, folder},
-    menu,
+    menu, scroll,
     search::{self, lower},
 };
 use crate::theme::{Overrides, Theme, theme, usable};
@@ -500,7 +500,7 @@ impl FilePicker {
 
     fn places(&mut self, ui: &mut Ui, t: &Theme, height: f32) {
         let mut to = None;
-        ScrollArea::vertical().id_salt("places").max_height(height).show(ui, |ui| {
+        scroll(ui, ScrollArea::vertical().id_salt("places").max_height(height), |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
             for place in &self.places {

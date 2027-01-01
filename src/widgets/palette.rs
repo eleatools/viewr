@@ -7,7 +7,7 @@ use super::{
     list::{current, height, rows, walk},
     marks::tick,
     menu::{AFTER_TICK, BEFORE_KEYS, PAD, TICK_AT},
-    one_line,
+    one_line, scroll,
     search::{lower, places},
 };
 use crate::theme::{Body, Theme, carry, margin, theme};
@@ -174,7 +174,7 @@ fn contents<T>(ui: &mut Ui, t: &Theme, actions: &Actions<T>, state: &mut State, 
     let high = height(t, found.len()).max(t.control_height());
     let columns = Columns::new(ui, t, all);
     let typed = lower(&state.text);
-    ScrollArea::vertical().id_salt("found").auto_shrink([false, true]).max_height(seen).show(ui, |ui| {
+    scroll(ui, ScrollArea::vertical().id_salt("found").auto_shrink([false, true]).max_height(seen), |ui| {
         let (rect, list) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::hover());
         list.widget_info(|| WidgetInfo::new(Role::ListBox));
         if found.is_empty() {

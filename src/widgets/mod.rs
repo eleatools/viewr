@@ -121,8 +121,18 @@ pub(crate) use {
 };
 
 use crate::theme::{Overrides, Theme};
-use egui::{Color32, FontId, Galley, Response, Ui, text::LayoutJob, text::TextWrapping};
+use egui::{Color32, FontId, Galley, Response, ScrollArea, Ui, text::LayoutJob, text::TextWrapping};
 use std::sync::Arc;
+
+/// Shows contents that are scrolled when they are higher than the area. They get at least the height of the handle of a scroll bar:
+/// egui panics when a shorter bar is pressed, and a bar can still be pressed while it fades out after the contents have gone.
+fn scroll<R>(ui: &mut Ui, area: ScrollArea, contents: impl FnOnce(&mut Ui) -> R) -> R {
+    let contents = |ui: &mut Ui| {
+        ui.set_min_height(ui.spacing().scroll.handle_min_length);
+        contents(ui)
+    };
+    area.show(ui, contents).inner
+}
 
 /// Text on one line, with an ellipsis when it is wider than this, and a mark for what would not be seen.
 fn one_line(ui: &Ui, text: String, font: FontId, color: Color32, width: f32) -> Arc<Galley> {

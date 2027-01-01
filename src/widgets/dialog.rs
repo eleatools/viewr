@@ -1,6 +1,6 @@
 //! Questions and messages that wait for an answer.
 
-use super::{Button, marks::symbol, status::Status};
+use super::{Button, marks::symbol, scroll, status::Status};
 use crate::theme::{Body, Overrides, Theme, carry, margin, theme, usable};
 use egui::{
     Align, Context, Event, Frame, Id, Key, Label, Layout, Modal, Modifiers, Popup, RichText, ScrollArea, Sense, Shape, Ui, UiKind,
@@ -219,7 +219,7 @@ impl Dialog {
             self.heading(ui, t);
             // The middle scrolls, so that the buttons can be reached in a small window.
             let room = window.y - edges.y - ui.min_rect().height() - state.foot;
-            ScrollArea::vertical().max_height(room.max(LEAST)).show(ui, |ui| {
+            scroll(ui, ScrollArea::vertical().max_height(room.max(LEAST)), |ui| {
                 ui.set_width(ui.available_width());
                 if !self.text.is_empty() {
                     ui.add(Label::new(&self.text).wrap());
@@ -254,7 +254,7 @@ impl Dialog {
     fn report(&self, ui: &mut Ui, t: &Theme) {
         let slot = ui.painter().add(Shape::Noop);
         let shown = Frame::NONE.inner_margin(margin(t.scaled(DETAIL_MARGIN), t.scaled(DETAIL_MARGIN))).show(ui, |ui| {
-            ScrollArea::vertical().id_salt("detail").max_height(t.size(|s| s.detail_height)).show(ui, |ui| {
+            scroll(ui, ScrollArea::vertical().id_salt("detail").max_height(t.size(|s| s.detail_height)), |ui| {
                 ui.set_width(ui.available_width());
                 ui.add(Label::new(RichText::new(&self.detail).monospace()).wrap());
             });

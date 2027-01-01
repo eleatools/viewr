@@ -5,6 +5,7 @@ use super::{
     list::{back, current, height, rows},
     marks::tick,
     menu::{AFTER_TICK, TICK_AT},
+    scroll,
     search::places,
 };
 use crate::theme::Theme;
@@ -98,7 +99,7 @@ impl Found<'_> {
     pub fn show(self, ui: &mut Ui, t: &Theme, option: impl Fn(usize) -> (String, bool)) -> Option<usize> {
         let Self { field, typed, count, at, to, high, many } = self;
         let mut picked = None;
-        ScrollArea::vertical().id_salt("found").auto_shrink(false).max_height(high).show(ui, |ui| {
+        scroll(ui, ScrollArea::vertical().id_salt("found").auto_shrink(false).max_height(high), |ui| {
             let size = vec2(ui.available_width(), height(t, count).max(t.control_height()));
             let (rect, all) = ui.allocate_exact_size(size, Sense::hover());
             all.widget_info(|| WidgetInfo::new(Role::ListBox));

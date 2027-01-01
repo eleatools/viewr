@@ -1,5 +1,6 @@
 //! What opens above the rest: lists and tooltips. egui starts them from the app's theme, so the section's is handed to them.
 
+use super::scroll;
 use crate::theme::{Body, Theme, carry, margin, theme};
 use egui::{
     Frame, Key, Popup, PopupAnchor, PopupCloseBehavior, Response, RichText, ScrollArea, SetOpenCommand, Shape, Tooltip, Ui, UiKind,
@@ -61,7 +62,7 @@ pub(super) fn list_body<R>(ui: &mut Ui, t: &Theme, width: f32, rows: impl FnOnce
 
 /// Rows that are scrolled when there are more than a list is high.
 pub(super) fn scrolled<R>(ui: &mut Ui, t: &Theme, rows: impl FnOnce(&mut Ui) -> R) -> R {
-    ScrollArea::vertical().max_height(t.size(|s| s.list_height)).show(ui, rows).inner
+    scroll(ui, ScrollArea::vertical().max_height(t.size(|s| s.list_height)), rows)
 }
 
 fn body<R>(ui: &mut Ui, t: &Theme, width: f32, contents: impl FnOnce(&mut Ui) -> R) -> R {
@@ -120,7 +121,7 @@ pub fn popover<R>(ui: &Ui, response: &Response, contents: impl FnOnce(&mut Ui) -
             let highest = (ui.ctx().content_rect().height() - 2.0 * (around + t.scaled(GAP))).max(t.control_height());
             let body = Frame::NONE.inner_margin(margin(around, around)).show(ui, |ui| {
                 ui.set_max_width(width);
-                ScrollArea::vertical().max_height(highest).show(ui, contents).inner
+                scroll(ui, ScrollArea::vertical().max_height(highest), contents)
             });
             ui.painter().set(slot, t.card(body.response.rect, Body::List));
             body.inner

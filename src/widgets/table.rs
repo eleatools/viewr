@@ -245,6 +245,9 @@ impl<'a> Table<'a> {
 
         let dragged = ui.data(|d| d.get_temp::<Vec<Option<f32>>>(id)).filter(|w| w.len() == self.columns.len());
         let mut dragged = dragged.unwrap_or_else(|| vec![None; self.columns.len()]);
+        // egui panics when a bar shorter than its handle is pressed, and it can still be while it fades out after the rows have gone.
+        let handle = &mut ui.spacing_mut().scroll.handle_min_length;
+        *handle = handle.min(count as f32 * step);
         let top = ui.cursor().top();
         let body = area.show_viewport(ui, |ui, view| {
             let lanes = self.lanes(t, &dragged, ui.max_rect().left(), view.width());

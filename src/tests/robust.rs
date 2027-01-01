@@ -127,3 +127,88 @@ fn random_input_does_not_stop_the_program() {
         frame(&ctx, events, everything);
     }
 }
+
+/// Presses everywhere around `right`, where the scroll bar is, just as the contents have gone or while the bar fades out. `draw` is told
+/// whether there are contents. What opens with a click is to have its button in the corner.
+fn press_as_contents_go(theme: &Theme, right: f32, opens: bool, mut draw: impl FnMut(&mut Ui, bool)) {
+    let corner = pos2(20.0, 20.0);
+    let mut ctx = with(theme.clone());
+    for (x, y) in (-18..=6).step_by(6).flat_map(|x| (3..130).step_by(9).map(move |y| (x, y))) {
+        let at = pos2(right + x as f32, y as f32);
+        for late in [0, 2] {
+            if opens {
+                // Nothing is open yet.
+                ctx = with(theme.clone());
+            }
+            let mut run = |full, events| _ = frame(&ctx, events, |ui| draw(ui, full));
+            (0..2).for_each(|_| run(true, vec![]));
+            if opens {
+                run(true, button(corner, true));
+                run(true, button(corner, false));
+            }
+            (0..5).for_each(|_| run(true, vec![Event::PointerMoved(at)]));
+            (0..late).for_each(|_| run(false, vec![]));
+            run(false, button(at, true));
+            run(false, vec![Event::PointerMoved(at + vec2(0.0, 9.0))]);
+            run(false, button(at, false));
+        }
+    }
+}
+
+/// The usual theme, and one whose rows are lower than the handle of a scroll bar.
+fn usual_and_low() -> [Theme; 2] {
+    let mut low = Theme::default();
+    (low.style.height, low.style.padding, low.style.gap) = (1.0, vec2(0.0, 0.0), 0.0);
+    [Theme::default(), low.text_size(1.0)]
+}
+
+#[test]
+fn a_table_can_lose_its_rows_while_its_scroll_bar_is_pressed() {
+    for theme in usual_and_low() {
+        for (width, left) in [(200.0, 0), (200.0, 1), (9.0, 0)] {
+            press_as_contents_go(&theme, width, false, |ui, full| {
+                ui.set_max_width(width);
+                let count = if full { 500 } else { left };
+                Table::new(&[Column::new("Name")]).height(100.0).show(ui, count, |row| row.text("Row"));
+            });
+        }
+    }
+}
+
+#[test]
+fn a_dropdown_can_lose_its_options_while_its_scroll_bar_is_pressed() {
+    let options: Vec<u32> = (0..500).collect();
+    for theme in usual_and_low() {
+        for (many, left) in [(false, 0), (true, 0)] {
+            press_as_contents_go(&theme, 200.0, true, |ui, full| {
+                let options = &options[..if full { options.len() } else { left }];
+                let (mut one, mut several) = (0, vec![]);
+                let name = |n: &u32| n.to_string();
+                let dropdown = if many { Dropdown::many(&mut several, options, name) } else { Dropdown::new(&mut one, options, name) };
+                dropdown.width(200.0).show(ui);
+            });
+        }
+    }
+}
+
+/// Enough lines to scroll, or none.
+fn lines(ui: &mut Ui, full: bool) {
+    (0..if full { 120 } else { 0 }).for_each(|i| _ = ui.label(i.to_string()));
+}
+
+#[test]
+fn a_dialog_can_lose_its_contents_while_its_scroll_bar_is_pressed() {
+    press_as_contents_go(&Theme::default(), 500.0, false, |ui, full| _ = Dialog::new("Title").show_with(ui, |ui| lines(ui, full)));
+}
+
+#[test]
+fn a_popover_can_lose_its_contents_while_its_scroll_bar_is_pressed() {
+    press_as_contents_go(&Theme::default(), 218.0, true, |ui, full| {
+        let r = Button::new("Open").show(ui);
+        popover(ui, &r, |ui| {
+            // As wide without its lines, so that the bar stays where it is.
+            ui.set_width(200.0);
+            lines(ui, full);
+        });
+    });
+}
