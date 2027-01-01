@@ -231,6 +231,8 @@ struct Parts {
     file: &'static str,
     files: Vec<&'static str>,
     city: &'static str,
+    visits: Vec<&'static str>,
+    start: String,
     price: (u32, u32),
     rows: BTreeSet<usize>,
     tasks: Vec<&'static str>,
@@ -264,6 +266,8 @@ impl Parts {
             file: "notes.txt",
             files: FILES.into(),
             city: "Lisbon",
+            visits: vec![],
+            start: String::new(),
             price: (20, 70),
             rows: [1, 2].into(),
             tasks: TASKS.into(),
@@ -388,6 +392,9 @@ impl Parts {
             moved.apply(&mut self.folders);
         }
         FormField::new("City").show(ui, |ui| Dropdown::new(&mut self.city, &CITIES, |s| s.to_string()).search("Search").show(ui));
+        FormField::new("By way of")
+            .show(ui, |ui| Dropdown::many(&mut self.visits, &CITIES, |s| s.to_string()).hint("No other city").show(ui));
+        FormField::new("From").show(ui, |ui| TextInput::new(&mut self.start).hint("Any place").suggestions(&CITIES).show(ui));
         let (low, high) = &mut self.price;
         FormField::new(format!("Price, from {low} to {high}"))
             .show(ui, |ui| RangeSlider::new(low, high, 0..=100).step(5.0).names("From", "To").show(ui));

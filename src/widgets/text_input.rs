@@ -5,6 +5,7 @@ use super::{
     marks::{cross, eye},
     one_line,
     popup::show_tooltip,
+    suggestions::{Keys, Suggestions},
 };
 use crate::theme::{Overrides, Theme, margin, usable};
 use egui::{Color32, Frame, Id, Margin, Pos2, Rect, Response, RichText, Role, ScrollArea, Sense, Shape, TextEdit, Ui, WidgetInfo, pos2};
@@ -20,13 +21,14 @@ const LINES: usize = 1000;
 /// A field for text.
 ///
 /// ```
-/// # fn draw(ui: &mut egui::Ui, name: &mut String, notes: &mut String, find: &mut String) {
+/// # fn draw(ui: &mut egui::Ui, name: &mut String, notes: &mut String, find: &mut String, city: &mut String) {
 /// use viewr::TextInput;
 ///
 /// let problem = name.is_empty().then_some("A name is needed");
 /// TextInput::new(name).hint("Name").error(problem).show(ui);
 /// TextInput::new(notes).lines(4).show(ui);
 /// TextInput::new(find).hint("Search").clear("Clear the search").show(ui);
+/// TextInput::new(city).suggestions(&["Athens", "Berlin", "Lisbon"]).show(ui);
 /// # }
 /// ```
 ///
@@ -41,6 +43,7 @@ pub struct TextInput<'a> {
     reveal: Option<String>,
     clear: Option<String>,
     unit: String,
+    suggestions: Option<Suggestions<'a>>,
     lines: usize,
     autofocus: bool,
     width: Option<f32>,
@@ -60,6 +63,7 @@ impl<'a> TextInput<'a> {
             reveal: None,
             clear: None,
             unit: String::new(),
+            suggestions: None,
             lines: 1,
             autofocus: false,
             width: None,
@@ -96,6 +100,14 @@ impl<'a> TextInput<'a> {
         self.unit = unit.into();
         self
     }
+    /// Opens a list under the field of those of these texts that have what was typed in them, to choose from with the up and down keys
+    /// and Enter, or a click. Any other text can be typed too. A click or the down key in the field shows all of them.
+    ///
+    /// They can be others in each frame, such as what a server finds. A password, or a field of several lines, has none.
+    pub fn suggestions(mut self, texts: &'a [impl AsRef<str>]) -> Self {
+        self.suggestions = Some(Suggestions::new(texts));
+        self
+    }
     /// Takes text of several lines, in a field as high as this many. More are scrolled. Passwords stay on one line.
     pub fn lines(mut self, lines: usize) -> Self {
         self.lines = lines.clamp(1, LINES);
@@ -114,7 +126,7 @@ impl<'a> TextInput<'a> {
 
     /// Draws the field. The response is `changed` when the text was edited.
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Self { value, hint, error, password, reveal, clear, unit, lines, autofocus, width, over } = self;
+        let Self { value, hint, error, password, reveal, clear, unit, suggestions, lines, autofocus, width, over } = self;
         over.show(ui, |ui, t| {
             // The body is drawn behind the text once its size and whether it has the keyboard are known.
             let slot = ui.painter().add(Shape::Noop);
@@ -132,6 +144,8 @@ impl<'a> TextInput<'a> {
             let hidden = password && !open;
 
             let several = lines > 1 && !password;
+            let suggestions = suggestions.filter(|_| !several && !password);
+            let keys = suggestions.as_ref().map(|_| Keys::take(ui, t, ui.next_auto_id().with("viewr.suggestions")));
             let edit = if several { TextEdit::multiline(value).desired_rows(lines) } else { TextEdit::singleline(value) };
             let edit = edit.hint_text(hint).password(hidden).frame(Frame::NONE.inner_margin(pad)).desired_width(inner);
             let mut r = if several {
@@ -177,6 +191,9 @@ impl<'a> TextInput<'a> {
                 }
             }
             ends.unit(ui, t, unit);
+            if let (Some(keys), Some(suggestions)) = (keys, suggestions) {
+                keys.show(ui, t, &mut r, value, &suggestions);
+            }
 
             let edge = if error.is_some() || wrong(ui) { Some(t.palette.error) } else { r.has_focus().then_some(t.palette.accent) };
             ui.painter().set(slot, t.field(r.rect, edge));

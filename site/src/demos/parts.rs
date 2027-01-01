@@ -35,14 +35,14 @@ macro_rules! parts {
 pub const PARTS: [Part; 36] = parts! {
     GROUPS[0] => {
         "Checkbox", forms::CheckboxDemo, ["struct.Checkbox"], "A box to tick, for a choice that takes effect with others, such as when a form is sent.";
-        "Dropdown", dropdown::DropdownDemo, ["struct.Dropdown"], "A field that opens a list to choose from.";
+        "Dropdown", dropdown::DropdownDemo, ["struct.Dropdown"], "A field that opens a list to choose one or several from.";
         "Form field", forms::FormFieldDemo, ["struct.FormField"], "A name above any component, and help or what is wrong below it.";
         "Number input", forms::NumberInputDemo, ["struct.NumberInput"], "A field for a number, to type in, to drag, or to change with its buttons or the arrow keys.";
         "Radio", forms::RadioDemo, ["struct.Radio"], "One of a few options that are all in sight.";
         "Range slider", forms::RangeSliderDemo, ["struct.RangeSlider"], "A range of values, with a handle at each end of it.";
         "Slider", forms::SliderDemo, ["struct.Slider"], "A value picked along a line.";
         "Switch", forms::SwitchDemo, ["struct.Switch"], "For a setting that takes effect at once.";
-        "Text input", text_input::TextInputDemo, ["struct.TextInput"], "A field for text, on one line or several, or for a password.";
+        "Text input", text_input::TextInputDemo, ["struct.TextInput"], "A field for text, on one line or several, with suggestions, or for a password.";
     }
     GROUPS[1] => {
         "Actions", palette::ActionsDemo, ["struct.Actions", "struct.Action"], "What a window can do, declared once for its keys, its menus and a palette to search.";
@@ -58,7 +58,7 @@ pub const PARTS: [Part; 36] = parts! {
         "Card", showing::CardDemo, ["struct.Card"], "A box with an optional title. Its theme also applies to what is inside.";
         "Empty state", showing::EmptyStateDemo, ["struct.EmptyState"], "Says that there is nothing yet, and what to do about it.";
         "Highlight", showing::HighlightDemo, ["struct.Highlight"], "Text with parts of it marked, such as what a search found.";
-        "List", showing::ListDemo, ["struct.List", "struct.Moved"], "Picks one of many, such as the pages of an app. The rows can be put in another order.";
+        "List", showing::ListDemo, ["struct.List", "struct.Moved"], "Picks one of many, such as the pages of an app, or several. The rows can be put in another order.";
         "Table", table::TableDemo, ["struct.Table", "struct.TableRow", "struct.Column"], "Rows and columns under headings that stay in place, for any number of rows.";
         "Tabs", showing::TabsDemo, ["struct.Tabs", "struct.Moved"], "Switches between pages or views, or between files that the user opens, closes and puts in order.";
     }

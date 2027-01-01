@@ -66,9 +66,9 @@ With `follow_system`, the app has a light and a dark theme and changes between t
 
 [![Forms, progress, messages, lists, tables and sections, in the Soft style and the Mono light palette](assets/screenshots/components.png)](assets/screenshots/components.png)
 
-- **Forms:** `TextInput` `NumberInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `RangeSlider`, each with a name, help and errors around it in a `FormField`
+- **Forms:** `TextInput` `NumberInput` `Dropdown` `Checkbox` `Radio` `Switch` `Slider` `RangeSlider`, each with a name, help and errors around it in a `FormField`; a `Dropdown` can be searched and can hold several choices, and a `TextInput` can suggest what to type
 - **Actions:** `Button`, also with an icon, pressed or busy, `CopyButton` `Menu` `MenuBar`, and `Menu::context` for a menu on the secondary button; `Actions` declares what the window can do once, for its shortcuts, its menus and a palette to search
-- **Choosing and showing:** `List` `Tabs` `Table` `Card` `Grid` `Badge` `EmptyState`, and `Highlight` for text with parts marked, such as what a search found; the user can drag the rows of a `List` and `Tabs` into another order, and close tabs
+- **Choosing and showing:** `List` `Tabs` `Table` `Card` `Grid` `Badge` `EmptyState`, and `Highlight` for text with parts marked, such as what a search found; a `List` can hold several choices, and the user can drag the rows of a `List` and `Tabs` into another order, and close tabs
 - **Waiting and messages:** `Progress` as a bar or a ring, `Spinner` `Banner` `Dialog`, a `StatusDot` that can glow or pulse, and short notices with `notify`, or with `Notice` for one that can be undone
 - **Structure:** `Collapsible` `Split`, a `popover`, and a `tooltip` on anything
 - **The window:** `Page` `Sidebar` `StatusBar`, and a `TitleBar` of your own in place of the system's

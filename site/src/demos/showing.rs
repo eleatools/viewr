@@ -176,6 +176,9 @@ const FOLDERS: [&str; 4] = ["Inbox", "Drafts", "Sent", "Archive"];
 
 pub struct ListDemo {
     folder: &'static str,
+    /// Those picked when there can be more than one.
+    several: Vec<&'static str>,
+    many: bool,
     icon: bool,
     badge: bool,
     /// Marked in the texts.
@@ -194,6 +197,8 @@ impl Default for ListDemo {
         let folders = FOLDERS.to_vec();
         Self {
             folder: "Inbox",
+            several: vec!["Inbox"],
+            many: false,
             icon: true,
             badge: true,
             find: String::new(),
@@ -209,8 +214,12 @@ impl Default for ListDemo {
 impl Demo for ListDemo {
     fn show(&mut self, ui: &mut Ui) -> String {
         let mut moved = None;
-        let mut list = List::new(&mut self.folder, &self.folders, |f| f.to_string());
-        let mut code = Chain::new(format!("List::new(folder, {}folders, |f| f.to_string())", if self.reorder { "" } else { "&" }));
+        let (mut list, start) = if self.many {
+            (List::many(&mut self.several, &self.folders, |f| f.to_string()), "many(chosen")
+        } else {
+            (List::new(&mut self.folder, &self.folders, |f| f.to_string()), "new(folder")
+        };
+        let mut code = Chain::new(format!("List::{start}, {}folders, |f| f.to_string())", if self.reorder { "" } else { "&" }));
         with!(list, code;
             self.icon => icon(|_| "★" => "|_| \"★\"");
             self.badge => badge(|f| (*f == "Inbox").then(|| Badge::new("3")) => "|f| (*f == \"Inbox\").then(|| Badge::new(\"3\"))");
@@ -230,13 +239,16 @@ impl Demo for ListDemo {
         if self.reorder {
             let body =
                 format!("    let mut moved = None;\n{body}    if let Some(moved) = moved {{\n        moved.apply(folders);\n    }}\n");
-            return function("", "draw", &["ui: &mut egui::Ui", "folder: &mut String", "folders: &mut Vec<String>"], &body);
+            let value = if self.many { "chosen: &mut Vec<String>" } else { "folder: &mut String" };
+            return function("", "draw", &["ui: &mut egui::Ui", value, "folders: &mut Vec<String>"], &body);
         }
         let body = format!("    let folders = {FOLDERS:?};\n{body}");
-        function("", "draw", &["ui: &mut egui::Ui", "folder: &mut &'static str"], &body)
+        let value = if self.many { "chosen: &mut Vec<&'static str>" } else { "folder: &mut &'static str" };
+        function("", "draw", &["ui: &mut egui::Ui", value], &body)
     }
 
     fn options(&mut self, ui: &mut Ui) {
+        Switch::new(&mut self.many, "Several can be picked").show(ui);
         Switch::new(&mut self.icon, "Icons").show(ui);
         Switch::new(&mut self.badge, "Badge on the Inbox").show(ui);
         text(ui, "Marked in the texts", &mut self.find);
@@ -423,9 +435,10 @@ mod all {
                 own: Own::some(on(4)),
                 reorder: on(5),
                 find: some(on(6), "in"),
+                many: on(7),
                 ..Self::default()
             };
-            each(7, make)
+            each(8, make)
         }
     }
     impl TabsDemo {

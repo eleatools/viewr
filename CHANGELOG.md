@@ -7,6 +7,9 @@ What changes for apps that use viewr, the newest version first. Versions follow 
 Apps made for 0.2.5 need no changes.
 
 - **Status:** `StatusDot` is a small light in the colour of a status, with or without a text, that can glow or pulse.
+- **Picking several:** `List::many` and `Dropdown::many` let the user pick any number of options, each with a tick.
+- **Suggestions:** `TextInput::suggestions` opens a list of texts to choose from under a field that takes any other text too.
+- **Dialogs:** Enter accepts a dialog also when it closes a list in it without choosing from it.
 
 ## 0.2.5 (2027-01-01)
 

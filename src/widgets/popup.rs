@@ -30,8 +30,8 @@ pub(super) fn list<R>(t: &Arc<Theme>, r: &Response, opens: Opens, width: f32, ro
 }
 
 /// The same for contents that scroll by themselves, and that stay until something is chosen or a click outside.
-pub(super) fn staying<R>(t: &Arc<Theme>, r: &Response, width: f32, contents: impl FnOnce(&mut Ui) -> R) -> Option<R> {
-    let popup = opened(t, r, Opens::Under, width).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+pub(super) fn staying<R>(t: &Arc<Theme>, r: &Response, opens: Opens, width: f32, contents: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let popup = opened(t, r, opens, width).close_behavior(PopupCloseBehavior::CloseOnClickOutside);
     popup.show(|ui| body(ui, t, width, contents)).map(|s| s.inner)
 }
 
@@ -56,7 +56,12 @@ pub(super) fn bare(s: &mut egui::Style) {
 
 /// The inside of a list that has opened, with its body.
 pub(super) fn list_body<R>(ui: &mut Ui, t: &Theme, width: f32, rows: impl FnOnce(&mut Ui) -> R) -> R {
-    body(ui, t, width, |ui| ScrollArea::vertical().max_height(t.size(|s| s.list_height)).show(ui, rows).inner)
+    body(ui, t, width, |ui| scrolled(ui, t, rows))
+}
+
+/// Rows that are scrolled when there are more than a list is high.
+pub(super) fn scrolled<R>(ui: &mut Ui, t: &Theme, rows: impl FnOnce(&mut Ui) -> R) -> R {
+    ScrollArea::vertical().max_height(t.size(|s| s.list_height)).show(ui, rows).inner
 }
 
 fn body<R>(ui: &mut Ui, t: &Theme, width: f32, contents: impl FnOnce(&mut Ui) -> R) -> R {

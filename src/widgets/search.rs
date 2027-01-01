@@ -15,6 +15,18 @@ pub(super) fn lower(text: &str) -> String {
     text.chars().flat_map(small).collect()
 }
 
+/// The most bytes of a text that is compared where it is. In a longer one, that could take very long.
+const SHORT: usize = 256;
+
+/// Whether a text has this in it, which is as [`lower`] gives it. Every text has nothing in it.
+pub(super) fn has(text: &str, wanted: &str) -> bool {
+    if text.len() > SHORT || !text.is_ascii() {
+        return lower(text).contains(wanted);
+    }
+    // Without a copy, as there can be very many.
+    wanted.is_empty() || text.as_bytes().windows(wanted.len()).any(|part| part.eq_ignore_ascii_case(wanted.as_bytes()))
+}
+
 /// Where these words, as [`lower`] gives them, are in a text, as ranges of its bytes.
 pub(super) fn places<'a>(text: &str, words: impl IntoIterator<Item = &'a str>) -> Vec<Range<usize>> {
     let mut words = words.into_iter().filter(|word| !word.is_empty()).peekable();
@@ -73,6 +85,15 @@ mod tests {
     }
 
     #[test]
+    fn long_and_short_texts_are_searched_alike() {
+        for text in ["", "a", "Save AS", &"xY".repeat(SHORT)] {
+            for typed in ["", "a", "save as", "e a", "yx", "x\u{301}", &"xy".repeat(SHORT), &"xy".repeat(SHORT + 1)] {
+                assert_eq!(has(text, typed), lower(text).contains(typed), "{text} {typed}");
+            }
+        }
+    }
+
+    #[test]
     fn random_text_is_marked_where_it_is_found() {
         // The same numbers in every run, so that a failure can be found again.
         let mut seed = 2_463_534_242_u32;
@@ -88,6 +109,7 @@ mod tests {
             let (text, typed) = (text(12), lower(&text(4)));
             let parts = places(&text, [typed.as_str()]);
             assert_eq!(!parts.is_empty(), !typed.is_empty() && lower(&text).contains(&typed), "{text:?} {typed:?}");
+            assert_eq!(has(&text, &typed), lower(&text).contains(&typed), "{text:?} {typed:?}");
             for part in parts {
                 assert!(lower(&text[part.clone()]).contains(&typed), "{text:?} {typed:?} {part:?}");
             }

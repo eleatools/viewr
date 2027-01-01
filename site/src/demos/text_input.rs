@@ -18,6 +18,7 @@ pub struct TextInputDemo {
     reveal: bool,
     clear: bool,
     unit: String,
+    suggestions: bool,
     needed: bool,
     disabled: bool,
     width: Length,
@@ -34,6 +35,7 @@ impl Default for TextInputDemo {
             reveal: true,
             clear: true,
             unit: String::new(),
+            suggestions: false,
             needed: false,
             disabled: false,
             width: Length { on: true, points: 260.0 },
@@ -42,6 +44,7 @@ impl Default for TextInputDemo {
     }
 }
 
+const SUGGESTED: [&str; 5] = ["Atlas", "Beacon", "Harbour", "Lantern", "Lighthouse"];
 const PROBLEM: &str = "This cannot be empty";
 
 impl Demo for TextInputDemo {
@@ -57,6 +60,7 @@ impl Demo for TextInputDemo {
             password && self.reveal => reveal("Show the password");
             self.clear => clear("Clear");
             !self.unit.is_empty() => unit(self.unit.clone());
+            self.suggestions && self.holds == Holds::Line => suggestions(&SUGGESTED => "&names");
             self.needed => error(problem => "problem");
             self.width.on => width(self.width.points);
         );
@@ -64,6 +68,9 @@ impl Demo for TextInputDemo {
         ui.add_enabled(!self.disabled, input);
 
         let mut body = String::new();
+        if self.suggestions && self.holds == Holds::Line {
+            body += &format!("    let names = {SUGGESTED:?};\n");
+        }
         if self.needed {
             body += &format!("    let problem = value.is_empty().then_some({PROBLEM:?});\n");
         }
@@ -83,7 +90,7 @@ impl Demo for TextInputDemo {
         };
         field(ui, "Holds", |ui| Dropdown::new(&mut self.holds, &[Holds::Line, Holds::Lines, Holds::Password], name).show(ui));
         match self.holds {
-            Holds::Line => {}
+            Holds::Line => _ = Switch::new(&mut self.suggestions, "Suggestions").show(ui),
             Holds::Lines => field(ui, "Lines", |ui| Slider::new(&mut self.lines, 2..=10).show(ui)),
             Holds::Password => _ = Switch::new(&mut self.reveal, "Button that shows it").show(ui),
         }
@@ -103,7 +110,7 @@ impl TextInputDemo {
         let mut all = vec![];
         for holds in [Holds::Line, Holds::Lines, Holds::Password] {
             for own in Own::all() {
-                for bits in 0..64 {
+                for bits in 0..128 {
                     let on = |bit: u32| bits >> bit & 1 == 1;
                     all.push(Self {
                         holds,
@@ -112,6 +119,7 @@ impl TextInputDemo {
                         reveal: on(1),
                         clear: on(1),
                         unit: if on(2) { "kg".into() } else { String::new() },
+                        suggestions: on(6),
                         needed: on(3),
                         disabled: on(4),
                         width: Length { on: on(5), points: 260.0 },

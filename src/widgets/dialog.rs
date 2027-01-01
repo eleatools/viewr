@@ -3,8 +3,8 @@
 use super::{Button, marks::symbol, status::Status};
 use crate::theme::{Body, Overrides, Theme, carry, margin, theme, usable};
 use egui::{
-    Align, Context, Event, Frame, Id, Key, Label, Layout, Modal, Modifiers, RichText, ScrollArea, Sense, Shape, Ui, UiKind, UiStackInfo,
-    vec2,
+    Align, Context, Event, Frame, Id, Key, Label, Layout, Modal, Modifiers, Popup, RichText, ScrollArea, Sense, Shape, Ui, UiKind,
+    UiStackInfo, vec2,
 };
 
 /// Space kept between a dialog and the edges of the window.
@@ -186,12 +186,13 @@ impl Dialog {
 
         let mut answer = modal.inner;
         // The key that opened the dialog must not answer it as well.
-        if answer.is_none() && state.opened != now && modal.is_top_modal && !modal.any_popup_open {
+        if answer.is_none() && state.opened != now && modal.is_top_modal {
             // A field for one line has given up the keyboard by now. Whatever still has it uses Enter for itself.
             let enter = self.ready && !self.danger && ctx.memory(|m| m.focused().is_none());
-            if pressed(ctx, Key::Escape) {
+            // In a list that was open, Escape only closes it. Enter is for the dialog too where it left no list open.
+            if !modal.any_popup_open && pressed(ctx, Key::Escape) {
                 answer = Some(Answer::Cancel);
-            } else if enter && pressed(ctx, Key::Enter) {
+            } else if enter && !Popup::is_any_open(ctx) && pressed(ctx, Key::Enter) {
                 answer = Some(Answer::Accept);
             }
         }

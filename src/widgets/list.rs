@@ -2,7 +2,8 @@
 
 use super::{
     Badge, Icon, Moved,
-    highlight::marked_line,
+    dialog::pressed,
+    options::{Chosen, PAD, line, start},
     reorder::{Held, by_keys},
 };
 use crate::theme::{Overrides, Theme, usable};
@@ -11,9 +12,8 @@ use egui::{
 };
 use std::ops::Range;
 
-/// Space between two rows, beside the text of one and after its icon.
+/// Space between two rows, and after the icon of one.
 const BETWEEN: f32 = 2.0;
-const PAD: f32 = 8.0;
 const AFTER_ICON: f32 = 8.0;
 
 /// What a component asks for each of its options.
@@ -32,10 +32,11 @@ pub(super) type Of<'a, T, R> = Option<Box<dyn Fn(&T) -> R + 'a>>;
 /// # }
 /// ```
 ///
-/// It is as high as its options, so put a long one where it can scroll. Only the rows that can be seen are drawn.
+/// With [`many`](Self::many) any number can be picked. The list is as high as its options, so put a long one where it can scroll. Only
+/// the rows that can be seen are drawn.
 #[must_use = "nothing is drawn without `show`"]
 pub struct List<'a, T> {
-    value: &'a mut T,
+    value: Chosen<'a, T>,
     options: &'a [T],
     name: Box<dyn Fn(&T) -> String + 'a>,
     icon: Of<'a, T, Icon>,
@@ -51,6 +52,20 @@ component!(['a, T: PartialEq + Clone] List<'a, T>);
 impl<'a, T: PartialEq + Clone> List<'a, T> {
     /// A list of `options`. `name` gives the text of each.
     pub fn new(value: &'a mut T, options: &'a [T], name: impl Fn(&T) -> String + 'a) -> Self {
+        Self::of(Chosen::One(value), options, name)
+    }
+    /// A list to pick any number of `options` from, each with a tick once it is. A click or Space picks a row, or leaves it out again,
+    /// and the arrow keys only go to another. `chosen` has them in the order they were picked.
+    ///
+    /// ```
+    /// # fn draw(ui: &mut egui::Ui, shown: &mut Vec<&'static str>) {
+    /// viewr::List::many(shown, &["Name", "Size", "Changed"], |column| column.to_string()).show(ui);
+    /// # }
+    /// ```
+    pub fn many(chosen: &'a mut Vec<T>, options: &'a [T], name: impl Fn(&T) -> String + 'a) -> Self {
+        Self::of(Chosen::Many(chosen), options, name)
+    }
+    fn of(value: Chosen<'a, T>, options: &'a [T], name: impl Fn(&T) -> String + 'a) -> Self {
         Self {
             value,
             options,
@@ -103,27 +118,44 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
         self
     }
 
-    /// Draws the list. The response is `changed` when another option was picked.
+    /// Draws the list. The response is `changed` when another option was picked, or one was left out.
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Self { value, options, name, icon, badge, highlight, width, reorder, over } = self;
+        let Self { mut value, options, name, icon, badge, highlight, width, reorder, over } = self;
         over.show(ui, |ui, t| {
             let size = vec2(width.unwrap_or_else(|| ui.available_width()).max(1.0), height(t, options.len()));
             // One stop for Tab, however many rows there are.
             let (rect, mut r) = ui.allocate_exact_size(size, Sense::focusable_noninteractive());
             r.widget_info(|| WidgetInfo::new(Role::ListBox));
             let mut held = reorder.as_ref().and_then(|_| Held::find(ui, r.id, options.len(), |i| name(&options[i])));
-            let (mut to, mut put) = (None, None);
+            let (mut to, mut put, many) = (None, None, value.many());
+            // The row the keyboard is on: the one that is chosen, or any where there can be more.
+            let here = r.id.with("viewr.at");
+            let mut at = if !r.has_focus() {
+                None
+            } else if many && let Some(at) = ui.data(|d| d.get_temp::<usize>(here)) {
+                options.len().checked_sub(1).map(|last| at.min(last))
+            } else {
+                value.place(options)
+            };
+            let mut picked = None;
             if r.has_focus() && !options.is_empty() && held.is_none() {
                 let page = (ui.clip_rect().height() / step(t)) as usize;
-                let now = options.iter().position(|o| o == value);
                 keep_arrows(ui, r.id);
-                if let Some(now) = now.filter(|_| reorder.is_some()) {
+                if let Some(now) = at.filter(|_| reorder.is_some()) {
                     // Before the arrow keys alone, which are the same but for Alt.
                     put = by_keys(ui, (Key::ArrowUp, Key::ArrowDown), now, options.len());
                 }
-                to = ui.input_mut(|i| walk(i, now, options.len(), page, true));
+                to = ui.input_mut(|i| walk(i, at, options.len(), page, true));
+                if many {
+                    at = put.map(|put| put.to).or(to).or(at);
+                    picked = at.filter(|_| pressed(ui.ctx(), Key::Space));
+                } else {
+                    picked = to;
+                }
             }
-            let mut picked = to;
+            if many {
+                ui.ctx().accesskit_node_builder(r.id, |node| node.set_multiselectable());
+            }
             // Where the row that is dragged is drawn.
             let lifted = held.as_mut().map(|held| {
                 let down = (held.corner().y - rect.top()).clamp(0.0, (rect.height() - t.control_height()).max(0.0));
@@ -132,16 +164,18 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
                 ui.scroll_to_rect(row, None);
                 (held.moved, row)
             });
+            let mut clicked = None;
             let mut draw = |ui: &mut Ui, i: usize, row: Rect| {
                 let option = &options[i];
-                let (label, chosen) = (name(option), option == value);
+                let (label, chosen) = (name(option), value.has(option));
+                let on = r.has_focus() && if many { at == Some(i) } else { chosen };
                 // It takes clicks but not the keyboard.
                 let sense = if reorder.is_some() { Sense::CLICK | Sense::DRAG } else { Sense::CLICK };
                 let click = ui.interact(row, r.id.with(i), sense);
                 click.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, ui.is_enabled(), chosen, &label));
-                let fill = back(ui, t, row, chosen, click.hovered(), chosen && r.has_focus());
-                let (mut left, mut right) = (row.left() + t.scaled(PAD), row.right() - t.scaled(PAD));
-                if chosen && r.has_focus() {
+                let fill = back(ui, t, row, chosen, click.hovered() || (many && on), on);
+                let (mut left, mut right) = (start(ui, t, row, chosen, many), row.right() - t.scaled(PAD));
+                if on {
                     current(ui, r.id, click.id, i);
                 }
                 if let Some(icon) = &icon {
@@ -153,13 +187,12 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
                     right -= badge.place(ui, t, pos2(right, row.center().y), t.card_fill().blend(fill)) + t.scaled(PAD);
                 }
                 let parts = highlight.as_ref().map(|parts| parts(option)).unwrap_or_default();
-                let text = marked_line(ui, t, label.clone(), &parts, t.palette.text, right - left);
-                ui.painter().galley(pos2(left, row.center().y - text.size().y / 2.0), text, t.palette.text);
+                line(ui, t, label.clone(), &parts, t.palette.text, pos2(left, row.center().y), right - left);
                 if reorder.is_some() {
                     Held::start(ui, r.id, &click, i, &label);
                 }
                 if click.clicked() {
-                    picked = Some(i);
+                    clicked = Some(i);
                     r.request_focus();
                 }
             };
@@ -178,14 +211,14 @@ impl<'a, T: PartialEq + Clone> List<'a, T> {
             {
                 *moved = put;
             }
-            if r.has_focus() && !options.contains(value) {
-                // Without a chosen row to show it on.
+            if r.has_focus() && at.is_none() {
+                // Without a row to show it on.
                 ui.painter().add(t.surface(rect.intersect(ui.clip_rect()), t.style.corner, Color32::TRANSPARENT, t.ring()));
             }
-            if let Some(option) = picked.map(|i| &options[i])
-                && option != value
-            {
-                *value = option.clone();
+            if many && let Some(at) = clicked.or(at) {
+                ui.data_mut(|d| d.insert_temp(here, at));
+            }
+            if clicked.or(picked).is_some_and(|i| value.pick(&options[i])) {
                 r.mark_changed();
             }
             r
