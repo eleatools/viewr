@@ -82,12 +82,12 @@ const FEWEST: f32 = 12.0;
 const SPINNER: f32 = 1.25;
 
 /// How far something that repeats every so many seconds is, from 0 to 1.
-fn phase(ui: &Ui, seconds: f64) -> f32 {
+pub(super) fn phase(ui: &Ui, seconds: f64) -> f32 {
     (ui.input(|i| i.time) / seconds).fract() as f32
 }
 
 /// Has the app draw the next picture of something that moves, in its own time.
-fn moves(ui: &Ui, bar: Bar, blocks: usize, seconds: f64) {
+pub(super) fn moves(ui: &Ui, bar: Bar, blocks: usize, seconds: f64) {
     ui.ctx().request_repaint_after(if bar == Bar::Blocks { Duration::from_secs_f64(seconds / blocks.max(1) as f64) } else { GLIDE });
 }
 

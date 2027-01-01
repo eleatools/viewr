@@ -118,6 +118,9 @@ fn everything_more(ui: &mut Ui) {
     TextInput::new(&mut text).lines(3).clear("Clear").show(ui);
     Checkbox::new(&mut on, "Half").half(true).show(ui);
     Spinner::new().show(ui);
+    for status in [None, Some(Status::Ok)] {
+        StatusDot::new(status).text("Text").glow(true).pulse(true).show(ui);
+    }
     Progress::endless().show(ui);
     Progress::endless().ring().show(ui);
     Progress::new(0.6).ring().text("60 %").show(ui);

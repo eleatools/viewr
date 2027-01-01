@@ -32,7 +32,7 @@ macro_rules! parts {
     };
 }
 
-pub const PARTS: [Part; 35] = parts! {
+pub const PARTS: [Part; 36] = parts! {
     GROUPS[0] => {
         "Checkbox", forms::CheckboxDemo, ["struct.Checkbox"], "A box to tick, for a choice that takes effect with others, such as when a form is sent.";
         "Dropdown", dropdown::DropdownDemo, ["struct.Dropdown"], "A field that opens a list to choose from.";
@@ -68,6 +68,7 @@ pub const PARTS: [Part; 35] = parts! {
         "Notice", messages::NoticeDemo, ["fn.notify", "struct.Notice", "struct.Notices"], "A message in the corner of the window for a few seconds.";
         "Progress", messages::ProgressDemo, ["struct.Progress"], "How far something is, as a bar or a ring.";
         "Spinner", messages::SpinnerDemo, ["struct.Spinner"], "Shows that something is being done.";
+        "Status dot", messages::StatusDotDemo, ["struct.StatusDot", "enum.Status"], "A small light that shows the state something is in, with or without a text.";
     }
     GROUPS[4] => {
         "Collapsible", structure::CollapsibleDemo, ["struct.Collapsible"], "A section that folds away under its title.";

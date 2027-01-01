@@ -370,6 +370,17 @@ fn read_aloud(ctx: &Context, frames: Vec<Vec<Event>>, draw: impl FnMut(&mut Ui))
 }
 
 #[test]
+fn a_screen_reader_is_told_what_a_dot_means() {
+    let update = told(&with(Theme::default()), vec![], |ui| {
+        StatusDot::new(Status::Ok).text("Connected").tooltip("Since Monday").show(ui);
+        StatusDot::new(None).tooltip("Offline").show(ui);
+    });
+    // The words of a label are its value.
+    let words: Vec<&str> = update.nodes.iter().filter_map(|(_, node)| node.value()).collect();
+    assert!(words.contains(&"Connected") && words.contains(&"Offline"), "{words:?}");
+}
+
+#[test]
 fn a_screen_reader_is_told_the_row_the_keyboard_is_on() {
     let down = || vec![key(Key::Tab), vec![], key(Key::ArrowDown)];
     let mut value = 1;

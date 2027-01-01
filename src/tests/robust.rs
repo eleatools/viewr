@@ -55,6 +55,7 @@ fn odd_widths_do_not_stop_the_program() {
                 Progress::new(0.5).width(odd).show(ui);
                 Progress::new(odd).ring().width(odd).show(ui);
                 Spinner::new().size(odd).show(ui);
+                StatusDot::new(Status::Ok).text("Text").size(odd).glow(true).pulse(true).show(ui);
                 NumberInput::new(&mut n).step(odd.into()).width(odd).buttons(true).show(ui);
                 RangeSlider::new(&mut 1, &mut 2, 0..=10).step(odd.into()).width(odd).show(ui);
                 List::new(&mut n, &[1, 2], |n| n.to_string()).width(odd).show(ui);

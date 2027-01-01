@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use viewr::{
     Action, Actions, Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Density, Dialog, Dropdown,
     EmptyState, Field, Fonts, FormField, Grid, Highlight, Icon, List, Menu, MenuBar, MenuItem, Notice, NumberInput, Page, Palette, Pattern,
-    Progress, Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, Status, StatusBar, Style, Switch, Table, Tabs, TextInput, Theme,
-    TitleBar, install, notify, popover, show_notices, theme, theme_scope,
+    Progress, Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, Status, StatusBar, StatusDot, Style, Switch, Table, Tabs,
+    TextInput, Theme, TitleBar, install, notify, popover, show_notices, theme, theme_scope,
 };
 
 /// What the menus, the keys and the palette do.
@@ -557,6 +557,9 @@ impl Gallery {
     }
 
     fn status(&mut self, ui: &mut Ui) {
+        let (status, text) = if self.forms[0].amount < 1.0 { (Status::Info, "In progress") } else { (Status::Ok, "Done") };
+        StatusDot::new(status).text(text).glow(true).show(ui);
+        ui.separator();
         ui.label(format!("{}, {}", self.theme.style.name, self.theme.palette.name));
         ui.separator();
         let files: usize = self.forms.iter().map(|f| f.files.len()).sum();

@@ -1,7 +1,7 @@
 //! What shows that something goes on, is done or is missing.
 
 use super::*;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 /// How soon the app is drawn again by itself, after things have settled.
 fn wakes(draw: impl Fn(&mut Ui)) -> Duration {
@@ -25,11 +25,12 @@ fn only_what_turns_and_can_be_seen_has_the_app_drawn_again() {
             draw(ui);
         });
     };
-    let turns: [fn(&mut Ui); 4] = [
+    let turns: [fn(&mut Ui); 5] = [
         |ui| _ = Spinner::new().show(ui),
         |ui| _ = Progress::endless().show(ui),
         |ui| _ = Progress::endless().ring().show(ui),
         |ui| _ = Button::new("Busy").busy(true).show(ui),
+        |ui| _ = StatusDot::new(Status::Ok).pulse(true).show(ui),
     ];
     for draw in turns {
         let soon = wakes(draw);
@@ -41,6 +42,7 @@ fn only_what_turns_and_can_be_seen_has_the_app_drawn_again() {
         Progress::new(0.5).ring().text("50 %").show(ui);
         Button::new("Pressed").icon("★").pressed(true).show(ui);
         Badge::new("1").show(ui);
+        StatusDot::new(Status::Ok).text("Connected").glow(true).show(ui);
         Banner::new(Status::Info, "Message").action("Do").show(ui);
         EmptyState::new("Nothing").show(ui);
         List::new(&mut 1, &[1, 2], |n| n.to_string()).show(ui);
@@ -187,4 +189,90 @@ fn a_copy_button_copies_and_says_so_for_a_moment() {
     let (after, copied, done) = run(1.0, vec![]);
     assert!(!copied && done && after == at, "once, and in the same place");
     assert!(!run(3.0, vec![]).2);
+}
+
+/// The dot that is drawn, with its corners and its colour, and the lights around it.
+fn dot(ctx: &Context, draw: impl FnMut(&mut Ui)) -> (Rect, f32, Color32, Vec<Arc<egui::Mesh>>) {
+    let (mut dot, mut lights) = (None, vec![]);
+    for s in frame(ctx, vec![], draw) {
+        match s.shape {
+            Shape::Rect(r) => dot = Some((r.rect, f32::from(r.corner_radius.nw), r.fill)),
+            Shape::Mesh(mesh) => lights.push(mesh),
+            _ => {}
+        }
+    }
+    let (rect, corner, fill) = dot.expect("a dot");
+    (rect, corner, fill, lights)
+}
+
+#[test]
+fn a_dot_has_the_colour_of_its_status_or_its_own() {
+    let t = Theme::default();
+    let ctx = with(t.clone());
+    let color = |make: fn() -> StatusDot| dot(&ctx, |ui| _ = make().show(ui)).2;
+    assert_eq!(color(|| StatusDot::new(None)), t.palette.muted);
+    assert_eq!(color(|| StatusDot::new(Status::Info)), t.palette.accent);
+    assert_eq!(color(|| StatusDot::new(Status::Ok)), t.palette.ok);
+    assert_eq!(color(|| StatusDot::new(Some(Status::Error))), t.palette.error);
+    assert_eq!(color(|| StatusDot::new(Status::Error).color(Color32::BLUE)), Color32::BLUE);
+    assert_eq!(color(|| StatusDot::new(Status::Info).accent(Color32::RED)), Color32::RED);
+    assert_eq!(color(|| StatusDot::new(Status::Ok).palette(Palette::TEAL_LIGHT)), Palette::TEAL_LIGHT.ok);
+}
+
+#[test]
+fn a_dot_and_its_light_are_square_only_in_the_technical_style_and_stay_inside() {
+    for style in Style::ALL {
+        let ctx = with(Theme::new(style.clone(), Palette::MONO_DARK));
+        let mut all = Rect::NOTHING;
+        let (rect, corner, _, lights) =
+            dot(&ctx, |ui| all = StatusDot::new(Status::Ok).text("Text").size(20.0).glow(true).pulse(true).show(ui).rect);
+        assert_eq!((rect.size(), corner), (egui::Vec2::splat(20.0), if style == Style::TECHNICAL { 0.0 } else { 10.0 }), "{}", style.name);
+        let [light] = &lights[..] else { panic!("one light") };
+        let edge = light.calc_bounds();
+        assert!(all.expand(0.01).contains_rect(edge), "{edge} in {all}");
+        let corner = light.vertices.iter().any(|v| v.pos.distance(edge.min) < 0.01);
+        assert_eq!(corner, style == Style::TECHNICAL, "{}", style.name);
+        // Nothing moves when the light comes on.
+        let mut dark = Rect::NOTHING;
+        let (_, _, _, lights) = dot(&ctx, |ui| dark = StatusDot::new(Status::Ok).text("Text").size(20.0).show(ui).rect);
+        assert_eq!((dark, lights.len()), (all, 0));
+    }
+}
+
+#[test]
+fn the_text_of_a_dot_is_as_quiet_as_the_words_around_it_and_ends_where_there_is_no_more_room() {
+    let t = Theme::default();
+    let ctx = with(t.clone());
+    let color = |shapes: Vec<ClippedShape>| {
+        let text = shapes.into_iter().find_map(|s| if let Shape::Text(text) = s.shape { Some(text.fallback_color) } else { None });
+        text.expect("a text")
+    };
+    let draw = |ui: &mut Ui| _ = StatusDot::new(Status::Ok).text("Connected").show(ui);
+    assert_eq!(color(frame(&ctx, vec![], draw)), t.palette.text);
+    assert_eq!(color(frame(&ctx, vec![], |ui| StatusBar::new().show(ui, draw))), t.palette.muted);
+    let own = |ui: &mut Ui| _ = StatusDot::new(Status::Info).text("Connected").accent(Color32::RED).show(ui);
+    assert_eq!(color(frame(&ctx, vec![], |ui| StatusBar::new().show(ui, own))), t.palette.muted);
+    frame(&ctx, vec![], |ui| {
+        ui.set_max_width(90.0);
+        let rect = StatusDot::new(Status::Ok).text("Connected to a server far away\n").show(ui).rect;
+        assert!(rect.width() <= 91.0 && rect.height() < 2.0 * t.text_size, "{rect}");
+    });
+}
+
+#[test]
+fn the_light_of_a_dot_that_pulses_comes_and_goes() {
+    let ctx = with(Theme::default());
+    let light = |time: f64, make: fn() -> StatusDot| {
+        let mut out = ctx.run_ui(RawInput { time: Some(time), ..Default::default() }, |ui| _ = make().show(ui));
+        out.textures_delta.clear();
+        let middle = |s: &ClippedShape| if let Shape::Mesh(mesh) = &s.shape { Some(mesh.vertices[0].color.a()) } else { None };
+        out.shapes.iter().find_map(middle).expect("a light")
+    };
+    let glow = light(0.0, || StatusDot::new(Status::Ok).glow(true));
+    for pulse in [|| StatusDot::new(Status::Ok).pulse(true), || StatusDot::new(Status::Ok).glow(true).pulse(true)] {
+        let all: Vec<u8> = (0..200).map(|i| light(f64::from(i) / 50.0, pulse)).collect();
+        let (least, most) = (*all.iter().min().unwrap(), *all.iter().max().unwrap());
+        assert!(least <= 1 && most.abs_diff(glow) <= 1, "from {least} to {most}, a glow is {glow}");
+        assert!(all.windows(2).all(|two| two[0].abs_diff(two[1]) < 10), "without a jump: {all:?}");
+    }
 }

@@ -2,6 +2,12 @@
 
 What changes for apps that use viewr, the newest version first. Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new second number (0.1 to 0.2) can need changes in your app, and a new third number does not.
 
+## Unreleased
+
+Apps made for 0.2.5 need no changes.
+
+- **Status:** `StatusDot` is a small light in the colour of a status, with or without a text, that can glow or pulse.
+
 ## 0.2.5 (2027-01-01)
 
 Apps made for 0.2.4 need no changes.

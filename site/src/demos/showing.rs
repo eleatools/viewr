@@ -1,4 +1,4 @@
-use super::{Demo, Length, Own, field, text};
+use super::{Demo, Length, Own, field, maybe_status, text};
 use crate::code::{Chain, function, with};
 use viewr::{Badge, Button, Card, Dropdown, EmptyState, Highlight, List, Status, Switch, Tabs, egui::Ui, notify};
 
@@ -31,9 +31,7 @@ impl Demo for BadgeDemo {
 
     fn options(&mut self, ui: &mut Ui) {
         text(ui, "Text", &mut self.label);
-        let statuses = [None, Some(Status::Info), Some(Status::Ok), Some(Status::Warn), Some(Status::Error)];
-        let name = |status: &Option<Status>| status.map_or("None".into(), |s| format!("{s:?}"));
-        field(ui, "Status", |ui| Dropdown::new(&mut self.status, &statuses, name).show(ui));
+        maybe_status(ui, &mut self.status);
         text(ui, "Tooltip", &mut self.tooltip);
         self.own.options(ui);
     }

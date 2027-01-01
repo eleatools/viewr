@@ -93,6 +93,13 @@ fn text(ui: &mut Ui, label: &str, value: &mut String) {
 
 const STATUSES: [Status; 4] = [Status::Info, Status::Ok, Status::Warn, Status::Error];
 
+/// The same for a component that can have none.
+fn maybe_status(ui: &mut Ui, status: &mut Option<Status>) {
+    let all: Vec<Option<Status>> = [None].into_iter().chain(STATUSES.map(Some)).collect();
+    let name = |status: &Option<Status>| status.map_or("None".into(), |s| format!("{s:?}"));
+    field(ui, "Status", |ui| Dropdown::new(status, &all, name).show(ui));
+}
+
 fn status(ui: &mut Ui, status: &mut Status) {
     field(ui, "Status", |ui| Dropdown::new(status, &STATUSES, |s| format!("{s:?}")).show(ui));
 }

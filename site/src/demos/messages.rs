@@ -1,6 +1,6 @@
-use super::{Demo, Length, Own, field, status, text};
+use super::{Demo, Length, Own, field, maybe_status, status, text};
 use crate::code::{Chain, function, with};
-use viewr::{Banner, Button, Dialog, Dropdown, Notice, Progress, Slider, Spinner, Status, Switch, TextInput, egui::Ui, notify};
+use viewr::{Banner, Button, Dialog, Dropdown, Notice, Progress, Slider, Spinner, Status, StatusDot, Switch, TextInput, egui::Ui, notify};
 
 pub struct BannerDemo {
     status: Status,
@@ -289,6 +289,57 @@ impl Demo for SpinnerDemo {
     }
 }
 
+pub struct StatusDotDemo {
+    status: Option<Status>,
+    text: String,
+    glow: bool,
+    pulse: bool,
+    size: Length,
+    tooltip: String,
+    own: Own,
+}
+
+impl Default for StatusDotDemo {
+    fn default() -> Self {
+        Self {
+            status: Some(Status::Ok),
+            text: "Connected".into(),
+            glow: true,
+            pulse: false,
+            size: Length { on: false, points: 20.0 },
+            tooltip: String::new(),
+            own: Own::default(),
+        }
+    }
+}
+
+impl Demo for StatusDotDemo {
+    fn show(&mut self, ui: &mut Ui) -> String {
+        let mut dot = StatusDot::new(self.status);
+        let mut code = Chain::new(self.status.map_or("StatusDot::new(None)".into(), |s| format!("StatusDot::new(Status::{s:?})")));
+        with!(dot, code;
+            !self.text.is_empty() => text(self.text.clone());
+            self.glow => glow(true);
+            self.pulse => pulse(true);
+            self.size.on => size(self.size.points);
+            !self.tooltip.is_empty() => tooltip(self.tooltip.clone());
+        );
+        own!(dot, code, self.own);
+        dot.show(ui);
+        function("", "draw", &["ui: &mut egui::Ui"], &code.drawn(4, "dot", false))
+    }
+
+    fn options(&mut self, ui: &mut Ui) {
+        maybe_status(ui, &mut self.status);
+        text(ui, "Text", &mut self.text);
+        Switch::new(&mut self.glow, "Glows").show(ui);
+        Switch::new(&mut self.pulse, "Pulses").show(ui);
+        self.size.option(ui, "Its own size", 10.0..=60.0);
+        text(ui, "Tooltip", &mut self.tooltip);
+        self.own.options(ui);
+    }
+}
+
 #[cfg(test)]
 mod all {
     use super::{super::*, *};
@@ -332,6 +383,20 @@ mod all {
                 ..Self::default()
             };
             each(5, make)
+        }
+    }
+    impl StatusDotDemo {
+        pub fn all() -> Vec<Self> {
+            let make = |on: &dyn Fn(u32) -> bool| Self {
+                status: on(0).then_some(Status::Warn),
+                text: some(on(1), "Connecting…"),
+                glow: on(2),
+                pulse: on(3),
+                size: Length { on: on(4), points: 20.0 },
+                tooltip: some(on(5), "Since Monday"),
+                own: Own::some(on(6)),
+            };
+            each(7, make)
         }
     }
     impl SpinnerDemo {

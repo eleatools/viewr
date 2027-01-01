@@ -45,7 +45,7 @@ pub use theme::{Bar, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, T
 pub use widgets::{
     Action, Actions, Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Dialog, Dropdown,
     EmptyState, FormField, Grid, GridCells, Highlight, Icon, List, Menu, MenuBar, MenuItem, Moved, Notice, Notices, NumberInput, Page,
-    Pattern, Progress, Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, SplitPanes, Status, StatusBar, Switch, Table,
+    Pattern, Progress, Radio, RangeSlider, Sidebar, Slider, Sort, Spinner, Split, SplitPanes, Status, StatusBar, StatusDot, Switch, Table,
     TableResponse, TableRow, Tabs, TextInput, TitleBar, WindowButton, notify, popover, show_notices, tooltip, visible_text,
 };
 #[cfg(feature = "file-picker")]
