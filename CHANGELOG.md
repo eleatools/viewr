@@ -2,6 +2,12 @@
 
 What changes for apps that use viewr, the newest version first. Versions follow [Semantic Versioning](https://semver.org): before 1.0, a new second number (0.1 to 0.2) can need changes in your app, and a new third number does not.
 
+## Unreleased
+
+Apps made for 0.2.7 need no changes.
+
+- **Colours:** `contrast` tells how well two colours can be told apart, such as a text and the colour of the cell behind it.
+
 ## 0.2.7 (2027-01-01)
 
 Apps made for 0.2.6 need no changes.

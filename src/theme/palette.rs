@@ -58,8 +58,19 @@ pub(crate) fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }
 
-/// Contrast between two opaque colours as WCAG defines it, from 1 to 21. Text needs 4.5.
-pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
+/// The contrast between two opaque colours as [WCAG](https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio) defines it, from 1 for
+/// the same colour to 21 for black and white. Which of them is the text makes no difference.
+///
+/// Text needs 4.5 to be easy to read. Large text, and lines and marks that mean something, need 3.
+///
+/// ```
+/// use viewr::{contrast, egui::Color32};
+///
+/// let cell = Color32::from_rgb(250, 204, 21);
+/// assert!(contrast(Color32::BLACK, cell) > 4.5);
+/// assert!(contrast(Color32::WHITE, cell) < 3.0);
+/// ```
+pub fn contrast(a: Color32, b: Color32) -> f32 {
     let light = |c: Color32| {
         let f = |v: u8| {
             let v = f32::from(v) / 255.0;

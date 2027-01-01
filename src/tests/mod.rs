@@ -20,7 +20,6 @@ mod themes;
 mod window;
 
 use crate::{
-    theme::contrast,
     widgets::{badge_colors, button_colors, held_colors},
     *,
 };

@@ -9,8 +9,7 @@ mod style;
 
 pub use fonts::Fonts;
 pub(crate) use paint::{Body, HAIRLINE, THICK, margin};
-pub use palette::Palette;
-pub(crate) use palette::contrast;
+pub use palette::{Palette, contrast};
 pub(crate) use palette::{mix, readable_on};
 pub(crate) use scope::{Overrides, carry};
 pub use scope::{follow_system, install, theme, theme_scope};

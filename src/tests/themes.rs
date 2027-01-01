@@ -96,6 +96,23 @@ fn every_component_draws_in_every_theme_and_with_every_bundled_font() {
 }
 
 #[test]
+fn contrast_is_what_wcag_defines() {
+    let (black, white) = (Color32::BLACK, Color32::WHITE);
+    // The lightest grey that is readable on white, and the next one.
+    for (a, b, expected) in [
+        (black, white, 21.0),
+        (white, white, 1.0),
+        (black, black, 1.0),
+        (Color32::from_gray(118), white, 4.54),
+        (Color32::from_gray(119), white, 4.48),
+    ] {
+        for found in [contrast(a, b), contrast(b, a)] {
+            assert!((found - expected).abs() < 0.01, "{a:?} and {b:?}: {found}");
+        }
+    }
+}
+
+#[test]
 fn text_is_readable_in_every_theme() {
     let mut bad = Vec::new();
     let mut check = |what: String, text: Color32, ground: Color32| {
