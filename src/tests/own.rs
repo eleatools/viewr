@@ -156,3 +156,31 @@ fn odd_places_and_sizes_do_not_stop_the_program() {
     let big = Theme::default().text_size(27.0);
     assert_eq!(big.scaled(10.0), 20.0, "with the text");
 }
+
+#[test]
+fn a_component_of_ones_own_can_have_its_own_look() {
+    let app = Theme::new(Style::SOFT, Palette::TEAL_DARK);
+    let ctx = with(app.clone());
+    let mut over = Overrides::default();
+    (over.style, over.palette, over.accent) = (Some(Style::TECHNICAL), Some(Palette::BRICK_DARK), Some(Color32::GOLD));
+    frame(&ctx, vec![], |ui| {
+        let is_own = |t: &Theme| {
+            assert_eq!(
+                (&t.style.name, &t.palette.name, t.palette.accent),
+                (&Style::TECHNICAL.name, &Palette::BRICK_DARK.name, Color32::GOLD)
+            );
+        };
+        over.clone().alone(ui, |_, t| is_own(t));
+        over.clone().section(ui, |ui, t| {
+            is_own(t);
+            is_own(&theme(ui));
+        });
+        // Neither changes what is around it, and without changes the theme is the same one.
+        assert_eq!(theme(ui).palette, app.palette);
+        let around = theme(ui);
+        Overrides::default().alone(ui, |_, t| assert!(std::sync::Arc::ptr_eq(t, &around)));
+        Overrides::default().section(ui, |_, t| assert!(std::sync::Arc::ptr_eq(t, &around)));
+    });
+    assert_eq!(app.small_font().family, app.text_font().family);
+    assert!(app.small_font().size < app.text_font().size);
+}

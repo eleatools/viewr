@@ -15,8 +15,8 @@ pub use fonts::Fonts;
 pub(crate) use paint::{Body, HAIRLINE, THICK, margin};
 pub use palette::{Palette, contrast};
 pub(crate) use palette::{mix, readable_on};
-pub(crate) use scope::{Overrides, carry};
-pub use scope::{follow_system, install, theme, theme_scope};
+pub(crate) use scope::carry;
+pub use scope::{Overrides, follow_system, install, theme, theme_scope};
 pub use sizes::Sizes;
 pub(crate) use sizes::usable;
 pub use style::{Bar, Field, Fill, Rows, Style, TabBar};
@@ -26,6 +26,8 @@ use egui::{Color32, FontId, Vec2, vec2};
 /// The size of ordinary text, which the sizes of everything else are made for, and the sizes it can have.
 const TEXT_SIZE: f32 = 13.5;
 const TEXT_SIZES: std::ops::RangeInclusive<f32> = 8.0..=40.0;
+/// The size of small text, as a part of ordinary text.
+const SMALL: f32 = 0.85;
 /// Monospace capitals look larger than other text, so captions in them are smaller.
 const CAPS: f32 = 0.89;
 /// The height of a line for text of size 1.
@@ -144,6 +146,10 @@ impl Theme {
     /// The font of ordinary text.
     pub fn text_font(&self) -> FontId {
         FontId::new(self.text_size, self.fonts.text.clone())
+    }
+    /// The font of small text, such as that of a [`Badge`](crate::Badge).
+    pub fn small_font(&self) -> FontId {
+        FontId::new(self.text_size * SMALL, self.fonts.text.clone())
     }
     /// The font of captions: the text of buttons and the titles of cards.
     pub fn caption_font(&self) -> FontId {

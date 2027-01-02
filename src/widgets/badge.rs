@@ -2,10 +2,9 @@
 
 use super::Status;
 use crate::theme::{Overrides, Theme, contrast, mix};
-use egui::{Color32, FontId, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, vec2};
+use egui::{Color32, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, vec2};
 
-/// The size of the text, as a part of ordinary text, and the space around it.
-const SMALL: f32 = 0.85;
+/// The space around the text.
 const PAD: Vec2 = vec2(7.0, 2.0);
 /// How strongly the body shows.
 const FILL: f32 = 0.14;
@@ -72,7 +71,7 @@ impl Badge {
 type Text = std::sync::Arc<egui::Galley>;
 
 fn layout(ui: &Ui, t: &Theme, text: &str) -> Text {
-    ui.painter().layout_no_wrap(text.to_owned(), FontId::new(t.text_size * SMALL, t.fonts.text.clone()), Color32::PLACEHOLDER)
+    ui.painter().layout_no_wrap(text.to_owned(), t.small_font(), Color32::PLACEHOLDER)
 }
 
 fn size(t: &Theme, text: &Text) -> Vec2 {

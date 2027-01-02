@@ -7,7 +7,6 @@ use egui::{Color32, CornerRadius, FontId, Id, Margin, Painter, Rect, Shape, Stro
 pub(crate) const HAIRLINE: f32 = 1.0;
 pub(crate) const THICK: f32 = 2.0;
 /// Sizes of egui's text styles, as a part of ordinary text.
-const SMALL: f32 = 0.85;
 const HEADING: f32 = 1.37;
 const MONO: f32 = 0.96;
 /// How strong a highlight is behind text that is itself coloured, or behind what is chosen but not under the pointer.
@@ -120,7 +119,7 @@ impl Theme {
         s.spacing.scroll.floating_allocated_width = s.spacing.scroll.bar_width + s.spacing.scroll.bar_inner_margin;
         let (text, mono, size) = (&self.fonts.text, &self.fonts.mono, self.text_size);
         s.text_styles = [
-            (TextStyle::Small, FontId::new(size * SMALL, text.clone())),
+            (TextStyle::Small, self.small_font()),
             (TextStyle::Body, FontId::new(size, text.clone())),
             (TextStyle::Button, FontId::new(size, text.clone())),
             (TextStyle::Heading, FontId::new(size * HEADING, text.clone())),

@@ -147,13 +147,42 @@ pub(crate) fn carry(info: UiStackInfo, theme: &Arc<Theme>) -> UiStackInfo {
     info.with_tag_value(TAG, theme.clone())
 }
 
-/// What one component changes about the theme around it, and its tooltip, which is drawn in that theme.
+/// What one component changes about the theme around it. Give a component of your own one of these, so that whoever uses it can change its
+/// style, palette and accent, as with those of viewr:
+///
+/// ```
+/// use viewr::{Overrides, egui};
+///
+/// #[derive(Default)]
+/// struct Dot {
+///     over: Overrides,
+/// }
+///
+/// impl Dot {
+///     fn accent(mut self, accent: egui::Color32) -> Self {
+///         self.over.accent = Some(accent);
+///         self
+///     }
+///     fn show(self, ui: &mut egui::Ui) -> egui::Response {
+///         self.over.alone(ui, |ui, t| {
+///             let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(t.scaled(12.0)), egui::Sense::hover());
+///             ui.painter().circle_filled(rect.center(), rect.width() / 2.0, t.palette.accent);
+///             response
+///         })
+///     }
+/// }
+/// ```
 #[derive(Debug, Default, Clone)]
-pub(crate) struct Overrides {
+#[non_exhaustive]
+pub struct Overrides {
+    /// Another style.
     pub style: Option<Style>,
+    /// Another palette.
     pub palette: Option<Palette>,
+    /// Another accent, also in place of that of `palette`.
     pub accent: Option<Color32>,
-    pub tooltip: Option<String>,
+    /// Drawn in the theme of the component.
+    pub(crate) tooltip: Option<String>,
 }
 
 impl Overrides {
@@ -173,11 +202,12 @@ impl Overrides {
     }
 
     /// The theme around it with these changes.
-    pub fn on(self, around: Arc<Theme>) -> Arc<Theme> {
+    pub(crate) fn on(self, around: Arc<Theme>) -> Arc<Theme> {
         self.change(&around).map_or(around, Arc::new)
     }
 
-    /// Draws a component that holds others. When its theme differs it becomes a section, so that they find that theme.
+    /// Draws a component that holds others, with the theme it has. When that differs from the one around it, the component becomes a
+    /// section, so that what it holds finds its theme too.
     pub fn section<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
         let around = theme(ui);
         match self.change(&around) {
@@ -193,7 +223,8 @@ impl Overrides {
         }
     }
 
-    /// Draws a component that stands alone, right where it is: a section would not move to the next line of a wrapped row.
+    /// Draws a component that stands alone, with the theme it has. It is drawn right where it is, as a section would not move to the next
+    /// line of a wrapped row.
     pub fn alone<R>(self, ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Arc<Theme>) -> R) -> R {
         let around = theme(ui);
         let Some(t) = self.change(&around) else { return draw(ui, &around) };

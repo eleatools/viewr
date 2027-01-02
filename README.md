@@ -74,7 +74,7 @@ With `follow_system`, the app has a light and a dark theme and changes between t
 - **The window:** `Page` `Sidebar` `StatusBar`, and a `TitleBar` of your own in place of the system's
 - **Files:** a `FilePicker`
 
-Components of your own can look like the rest: the theme draws bodies, rows and the line around what has the keyboard, `DataColors` gives colours for categories and amounts that suit the theme, `contrast` tells whether a text is readable on a colour, and `visible_text` keeps text from outside from hiding anything.
+Components of your own can look like the rest: the theme draws bodies, rows and the line around what has the keyboard, `Overrides` lets whoever uses one change its style, palette and accent, `DataColors` gives colours for categories and amounts that suit the theme, `contrast` tells whether a text is readable on a colour, and `visible_text` keeps text from outside from hiding anything.
 
 viewr brings no icons: an `Icon` is a character, an image or a drawing of yours.
 
