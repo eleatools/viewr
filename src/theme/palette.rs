@@ -1,6 +1,6 @@
 //! Colours.
 
-use egui::Color32;
+use egui::{Color32, ecolor::linear_f32_from_gamma_u8};
 use std::borrow::Cow;
 
 /// The colours of a theme. The built-in ones come in a dark and a light version; [`Palette::new`] makes one from three
@@ -72,11 +72,8 @@ pub(crate) fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 /// ```
 pub fn contrast(a: Color32, b: Color32) -> f32 {
     let light = |c: Color32| {
-        let f = |v: u8| {
-            let v = f32::from(v) / 255.0;
-            if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
-        };
-        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+        let [r, g, b] = [c.r(), c.g(), c.b()].map(linear_f32_from_gamma_u8);
+        0.2126 * r + 0.7152 * g + 0.0722 * b
     };
     let (x, y) = (light(a), light(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)

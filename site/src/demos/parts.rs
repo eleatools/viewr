@@ -1,6 +1,6 @@
 //! Which components there are, and where they are found.
 
-use super::{Demo, actions, button, desktop, dropdown, forms, look, messages, palette, showing, structure, table, text_input};
+use super::{Demo, actions, button, data_colors, desktop, dropdown, forms, look, messages, palette, showing, structure, table, text_input};
 
 /// A component, or a few that belong together.
 pub struct Part {
@@ -32,7 +32,7 @@ macro_rules! parts {
     };
 }
 
-pub const PARTS: [Part; 36] = parts! {
+pub const PARTS: [Part; 37] = parts! {
     GROUPS[0] => {
         "Checkbox", forms::CheckboxDemo, ["struct.Checkbox"], "A box to tick, for a choice that takes effect with others, such as when a form is sent.";
         "Dropdown", dropdown::DropdownDemo, ["struct.Dropdown"], "A field that opens a list to choose one or several from.";
@@ -56,6 +56,7 @@ pub const PARTS: [Part; 36] = parts! {
     GROUPS[2] => {
         "Badge", showing::BadgeDemo, ["struct.Badge"], "A word or a number that stands out.";
         "Card", showing::CardDemo, ["struct.Card"], "A box with an optional title. Its theme also applies to what is inside.";
+        "Data colours", data_colors::DataColorsDemo, ["struct.DataColors", "fn.contrast"], "Colours that suit the theme, to tell categories or the lines of a chart apart, or to show amounts.";
         "Empty state", showing::EmptyStateDemo, ["struct.EmptyState"], "Says that there is nothing yet, and what to do about it.";
         "Highlight", showing::HighlightDemo, ["struct.Highlight"], "Text with parts of it marked, such as what a search found.";
         "List", showing::ListDemo, ["struct.List", "struct.Moved"], "Picks one of many, such as the pages of an app, or several. The rows can be put in another order.";

@@ -5,6 +5,7 @@
 
 mod actions;
 mod controls;
+mod data_colors;
 mod dialogs;
 mod forms;
 mod highlight;

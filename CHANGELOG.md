@@ -6,7 +6,8 @@ What changes for apps that use viewr, the newest version first. Versions follow 
 
 Apps made for 0.2.7 need no changes.
 
-- **Colours:** `contrast` tells how well two colours can be told apart, such as a text and the colour of the cell behind it.
+- **Colours for data:** `DataColors` gives colours that suit the theme, to tell categories or the lines of a chart apart, or to show amounts.
+- **Contrast:** `contrast` tells how well two colours can be told apart, such as a text and the colour of the cell behind it.
 
 ## 0.2.7 (2027-01-01)
 

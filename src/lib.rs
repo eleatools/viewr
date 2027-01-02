@@ -42,7 +42,8 @@ mod widgets;
 
 pub use egui;
 pub use theme::{
-    Bar, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, TabBar, Theme, contrast, follow_system, install, theme, theme_scope,
+    Bar, DataColors, Density, Field, Fill, Fonts, Palette, Rows, Sizes, Style, TabBar, Theme, contrast, follow_system, install, theme,
+    theme_scope,
 };
 pub use widgets::{
     Action, Actions, Answer, Badge, Banner, Button, ButtonKind, Card, Checkbox, Collapsible, Column, CopyButton, Dialog, Dropdown,

@@ -1,5 +1,6 @@
 //! What a theme is. `scope` finds and sets it, `paint` draws with it.
 
+mod data;
 mod fonts;
 mod paint;
 mod palette;
@@ -7,6 +8,9 @@ mod scope;
 mod sizes;
 mod style;
 
+pub use data::DataColors;
+#[cfg(test)]
+pub(crate) use data::oklab;
 pub use fonts::Fonts;
 pub(crate) use paint::{Body, HAIRLINE, THICK, margin};
 pub use palette::{Palette, contrast};
